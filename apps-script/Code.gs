@@ -27,6 +27,17 @@ const REASONS = new Set([
 ]);
 
 function doGet(event) {
+  const params = (event && event.parameter) || {};
+  if (params.action === "role") {
+    // Lets the site check a typed group code without exposing either token.
+    let role = "";
+    try {
+      role = resolveRole(params.token);
+    } catch (error) {
+      role = "";
+    }
+    return jsonResponse({ ok: true, role }, params.callback);
+  }
   try {
     const result = {
       ok: true,

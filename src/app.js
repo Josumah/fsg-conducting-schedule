@@ -42,6 +42,13 @@ const elements = {
   status: $("#status"),
   editorBadge: $("#editor-badge"),
   groupHelp: $("#group-help"),
+  openUnlock: $("#open-unlock"),
+  unlockDialog: $("#unlock-dialog"),
+  unlockForm: $("#unlock-form"),
+  unlockCode: $("#unlock-code"),
+  unlockError: $("#unlock-error"),
+  unlockSave: $("#unlock-save"),
+  lockDevice: $("#lock-device"),
   editorHelp: $("#editor-help"),
   downloadIcs: $("#download-ics"),
   upcomingList: $("#upcoming-list"),
@@ -213,7 +220,7 @@ function isGroupEvent(override) {
 
 // ---------- Data loading ----------
 
-function loadScheduleJsonp() {
+function loadScheduleJsonp(query = "action=list") {
   return new Promise((resolve, reject) => {
     const callbackName = `__fsgScheduleCallback${Date.now()}`;
     const script = document.createElement("script");
@@ -236,7 +243,7 @@ function loadScheduleJsonp() {
       cleanup();
       reject(new Error("Shared schedule could not be loaded"));
     };
-    script.src = `${SCHEDULE_API_URL}?action=list&callback=${callbackName}`;
+    script.src = `${SCHEDULE_API_URL}?${query}&callback=${callbackName}`;
     document.head.append(script);
   });
 }
@@ -1190,16 +1197,72 @@ function changeMonth(offset) {
   renderCalendar();
 }
 
-async function init() {
-  ({ token: editorToken, role } = getAccess());
+function applyRole() {
   const isEditor = role === "editor";
   elements.editorBadge.hidden = !role;
-  elements.editorBadge.textContent = isEditor ? "Editor mode" : "Group link";
+  elements.editorBadge.textContent = isEditor ? "Editor mode" : "Group access";
   elements.editorHelp.hidden = !isEditor;
   elements.groupHelp.hidden = role !== "group";
   elements.openRotation.hidden = !isEditor;
   elements.openAwayEditor.hidden = !role;
+  elements.openUnlock.hidden = Boolean(role);
   document.body.classList.toggle("is-editor", Boolean(role));
+}
+
+// ---------- Group code (unlock marking on the normal link) ----------
+
+function openUnlock() {
+  elements.unlockError.textContent = "";
+  elements.unlockCode.value = "";
+  elements.unlockDialog.showModal();
+}
+
+async function submitUnlock(event) {
+  event.preventDefault();
+  if (event.submitter?.value === "cancel") return elements.unlockDialog.close();
+  const code = elements.unlockCode.value.trim();
+  elements.unlockError.textContent = "";
+  if (!code) {
+    elements.unlockError.textContent = "Enter the group code.";
+    return;
+  }
+  await withBusy(elements.unlockSave, async () => {
+    try {
+      const result = await loadScheduleJsonp(`action=role&token=${encodeURIComponent(code)}`);
+      if (result.role === "group") {
+        localStorage.setItem(GROUP_TOKEN_KEY, code);
+      } else if (result.role === "editor") {
+        sessionStorage.setItem("fsg-editor-token", code);
+      } else {
+        throw new Error("That code didn't work. Check it with James.");
+      }
+      ({ token: editorToken, role } = getAccess());
+      applyRole();
+      renderAll();
+      elements.unlockDialog.close();
+      setStatus(role === "editor" ? "Editor mode is on." : "You can now mark events and away time. Tap a Saturday to start.");
+    } catch (error) {
+      elements.unlockError.textContent = error.message;
+    }
+  });
+}
+
+function lockDevice() {
+  localStorage.removeItem(GROUP_TOKEN_KEY);
+  sessionStorage.removeItem("fsg-editor-token");
+  editorToken = "";
+  role = "";
+  applyRole();
+  renderAll();
+  setStatus("Marking is turned off on this device.");
+}
+
+async function init() {
+  ({ token: editorToken, role } = getAccess());
+  applyRole();
+  elements.openUnlock.addEventListener("click", openUnlock);
+  elements.unlockForm.addEventListener("submit", submitUnlock);
+  elements.lockDevice.addEventListener("click", lockDevice);
 
   renderHeader();
   fillSelect(elements.editPerson, PARTICIPANTS.map((p) => ({ value: p, label: p })));

@@ -53,6 +53,7 @@
         <button id="download-ics" class="button button-secondary" type="button" hidden>
           📅 Add my dates to calendar
         </button>
+        <button id="open-unlock" class="button button-secondary" type="button">🔑 Mark a date</button>
         <a class="button button-ghost" href="#how-to-switch">How switching works</a>
       </div>
 
@@ -129,13 +130,14 @@
           Fourth-Saturday Kingdom Hall days just pause the rotation.
         </p>
         <details id="group-help" class="editor-help" hidden open>
-          <summary>You're using the group link</summary>
+          <summary>You can mark dates on this device</summary>
           <ul>
             <li><strong>First:</strong> choose your name in <strong>I am</strong> at the top. Every change you make is logged with your name.</li>
             <li><strong>Convention, assembly or CO visit:</strong> tap the Saturday → pick the event → Save. Whoever was due is skipped and the rotation moves up. Tap it again and choose <strong>Restore default</strong> to undo.</li>
             <li><strong>Going to be away:</strong> use <strong>+ Add away time</strong> in Who's away. Remove it the same way.</li>
             <li><strong>Switches and other changes:</strong> use <strong>Request a switch</strong> and James will make them.</li>
           </ul>
+          <button id="lock-device" class="button button-ghost" type="button">Turn off marking on this device</button>
         </details>
         <details id="editor-help" class="editor-help" hidden>
           <summary>Editor instructions</summary>
@@ -320,6 +322,31 @@
           <a id="req-sms" class="button button-primary" href="#">💬 Send as text</a>
           <a id="req-email" class="button button-secondary" href="#">✉️ Send as email</a>
           <button id="req-copy" class="button button-ghost" type="button">Copy message</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="unlock-dialog">
+      <form id="unlock-form" class="dialog-form" method="dialog">
+        <div class="dialog-heading">
+          <div>
+            <p class="eyebrow">Mark a date</p>
+            <h2>Enter the group code</h2>
+          </div>
+          <button class="icon-button close-button" value="cancel" formnovalidate aria-label="Close">×</button>
+        </div>
+        <p class="form-hint">
+          Ask James for the group code. You only enter it once. This phone remembers it, so you can
+          mark CO visits, assemblies, conventions and away time.
+        </p>
+        <label>
+          Group code
+          <input id="unlock-code" autocomplete="off" autocapitalize="none" spellcheck="false" />
+        </label>
+        <p id="unlock-error" class="form-error" role="alert"></p>
+        <div class="dialog-actions">
+          <span></span>
+          <button id="unlock-save" class="button button-primary" type="submit">Unlock</button>
         </div>
       </form>
     </dialog>
