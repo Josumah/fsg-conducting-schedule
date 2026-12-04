@@ -1,6 +1,9 @@
 export const PARTICIPANTS = ["James", "Les", "Harlan", "JP", "Isaac"];
 export const ANCHOR_DATE = "2026-10-03";
 export const ANCHOR_PERSON = "JP";
+const UPDATED_ROTATION_DATE = "2026-12-05";
+const UPDATED_ROTATION = ["Harlan", "Les", "James", "JP", "Isaac"];
+const UPDATED_ANCHOR_PERSON = "Harlan";
 
 export const SKIP_REASONS = {
   kingdom_hall: "Kingdom Hall",
@@ -11,7 +14,6 @@ export const SKIP_REASONS = {
 };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const ANCHOR_INDEX = PARTICIPANTS.indexOf(ANCHOR_PERSON);
 
 export function parseDate(dateString) {
   const [year, month, day] = dateString.split("-").map(Number);
@@ -88,16 +90,20 @@ export function getScheduleEntry(dateString, overrides = []) {
     };
   }
 
-  const anchor = parseDate(ANCHOR_DATE);
+  const updatedRotation = date >= parseDate(UPDATED_ROTATION_DATE);
+  const participants = updatedRotation ? UPDATED_ROTATION : PARTICIPANTS;
+  const anchor = parseDate(updatedRotation ? UPDATED_ROTATION_DATE : ANCHOR_DATE);
+  const anchorPerson = updatedRotation ? UPDATED_ANCHOR_PERSON : ANCHOR_PERSON;
+  const anchorIndex = participants.indexOf(anchorPerson);
   const direction = date >= anchor ? 1 : -1;
   const conductingOffset =
     direction === 1
       ? countConductingSaturdays(anchor, date, overrideMap)
       : -countConductingSaturdays(date, anchor, overrideMap);
   const calculatedPerson =
-    PARTICIPANTS[
-      (ANCHOR_INDEX + conductingOffset + PARTICIPANTS.length * 10000) %
-        PARTICIPANTS.length
+    participants[
+      (anchorIndex + conductingOffset + participants.length * 10000) %
+        participants.length
     ];
 
   if (override?.kind !== "assignment" && isFourthSaturday(date)) {

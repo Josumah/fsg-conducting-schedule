@@ -4,8 +4,9 @@ A responsive shared calendar for the Saturday field service conducting rotation.
 
 ## Schedule rules
 
-- Rotation: **James → Les → Harlan → JP → Isaac**
-- Anchor: **JP on Saturday, October 3, 2026**
+- Rotation through December 4, 2026: **James → Les → Harlan → JP → Isaac**
+- Rotation from December 5, 2026: **Harlan → Les → James → JP → Isaac**
+- Anchors: **JP on Saturday, October 3, 2026**; **Harlan on Saturday, December 5, 2026**. Earlier assignments remain unchanged.
 - The fourth Saturday of every month is **Kingdom Hall — No conducting**.
 - Editors can override a fourth Saturday with an assignment or another no-conducting reason.
 - A fourth-Saturday assignment consumes a normal turn and advances the rotation; restoring the default returns it to a paused Kingdom Hall date.

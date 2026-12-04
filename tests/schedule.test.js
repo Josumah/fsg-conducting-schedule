@@ -26,6 +26,16 @@ test("anchors October 2026 with JP and skips the fourth Saturday", () => {
   assert.equal(getScheduleEntry("2026-11-07").person, "Harlan");
 });
 
+test("starts the updated rotation on December 5 without changing prior assignments", () => {
+  assert.equal(getScheduleEntry("2026-11-07").person, "Harlan");
+  assert.equal(getScheduleEntry("2026-12-05").person, "Harlan");
+  assert.equal(getScheduleEntry("2026-12-12").person, "Les");
+  assert.equal(getScheduleEntry("2026-12-19").person, "James");
+  assert.equal(getScheduleEntry("2026-12-26").kind, "skip");
+  assert.equal(getScheduleEntry("2027-01-02").person, "JP");
+  assert.equal(getScheduleEntry("2027-01-09").person, "Isaac");
+});
+
 test("recognizes fourth Saturdays in four- and five-Saturday months", () => {
   assert.equal(isFourthSaturday(parseDate("2026-10-24")), true);
   assert.equal(isFourthSaturday(parseDate("2026-11-28")), true);
@@ -45,6 +55,19 @@ test("manual event skips pause the rotation", () => {
   assert.equal(getScheduleEntry("2026-10-10", overrides).label, "Assembly");
   assert.equal(getScheduleEntry("2026-10-17", overrides).person, "Isaac");
   assert.equal(getScheduleEntry("2026-10-31", overrides).person, "James");
+});
+
+test("manual event skips pause the updated rotation", () => {
+  const overrides = [
+    {
+      date: "2026-12-12",
+      kind: "skip",
+      reason: "assembly",
+      note: "Circuit assembly",
+    },
+  ];
+
+  assert.equal(getScheduleEntry("2026-12-19", overrides).person, "Les");
 });
 
 test("assignment overrides do not alter later rotation positions", () => {
