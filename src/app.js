@@ -1,4 +1,4 @@
-import { SCHEDULE_API_URL } from "./config.js?v=4";
+import { SCHEDULE_API_URL } from "./config.js?v=5";
 import {
   PARTICIPANTS,
   SKIP_REASONS,
@@ -8,7 +8,7 @@ import {
   getSaturdaysInMonth,
   getScheduleEntry,
   parseDate,
-} from "./schedule.js?v=4";
+} from "./schedule.js?v=5";
 
 const elements = {
   calendarGrid: document.querySelector("#calendar-grid"),
