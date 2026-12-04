@@ -1,9 +1,10 @@
 export const PARTICIPANTS = ["James", "Les", "Harlan", "JP", "Isaac"];
-export const ANCHOR_DATE = "2026-10-03";
-export const ANCHOR_PERSON = "JP";
-const UPDATED_ROTATION_DATE = "2026-12-05";
-const UPDATED_ROTATION = ["Harlan", "Les", "James", "JP", "Isaac"];
-const UPDATED_ANCHOR_PERSON = "Harlan";
+
+// Each rotation starts on its date: order[0] takes the first conducting Saturday on or after it.
+export const DEFAULT_ROTATIONS = [
+  { start: "2026-10-03", order: ["JP", "Isaac", "James", "Les", "Harlan"] },
+  { start: "2026-12-05", order: ["Harlan", "Les", "James", "JP", "Isaac"] },
+];
 
 export const SKIP_REASONS = {
   kingdom_hall: "Kingdom Hall",
@@ -28,6 +29,10 @@ export function formatDateKey(date) {
   ].join("-");
 }
 
+export function addDays(dateString, days) {
+  return formatDateKey(new Date(parseDate(dateString).getTime() + days * DAY_MS));
+}
+
 export function isSaturday(date) {
   return date.getUTCDay() === 6;
 }
@@ -42,6 +47,39 @@ export function assertSaturday(dateString) {
     throw new TypeError(`${dateString} is not a Saturday`);
   }
   return date;
+}
+
+export function nextSaturdayKey(fromDateString) {
+  const cursor = parseDate(fromDateString);
+  while (!isSaturday(cursor)) cursor.setUTCDate(cursor.getUTCDate() + 1);
+  return formatDateKey(cursor);
+}
+
+export function isValidRotationOrder(order) {
+  return (
+    Array.isArray(order) &&
+    order.length === PARTICIPANTS.length &&
+    new Set(order).size === order.length &&
+    order.every((person) => PARTICIPANTS.includes(person))
+  );
+}
+
+export function mergeRotations(base = DEFAULT_ROTATIONS, extra = []) {
+  const byStart = new Map(base.map((rotation) => [rotation.start, rotation]));
+  for (const rotation of extra) {
+    if (rotation?.start && isValidRotationOrder(rotation.order)) {
+      byStart.set(rotation.start, { start: rotation.start, order: [...rotation.order] });
+    }
+  }
+  return [...byStart.values()].sort((a, b) => a.start.localeCompare(b.start));
+}
+
+export function getRotationFor(dateString, rotations = DEFAULT_ROTATIONS) {
+  let active = rotations[0];
+  for (const rotation of rotations) {
+    if (rotation.start <= dateString) active = rotation;
+  }
+  return active;
 }
 
 function normalizeOverrides(overrides = []) {
@@ -64,15 +102,14 @@ function countConductingSaturdays(startDate, endDate, overrideMap) {
     cursor < endDate;
     cursor = new Date(cursor.getTime() + 7 * DAY_MS)
   ) {
-    const key = formatDateKey(cursor);
-    if (isConductingSaturday(cursor, overrideMap.get(key))) {
+    if (isConductingSaturday(cursor, overrideMap.get(formatDateKey(cursor)))) {
       count += 1;
     }
   }
   return count;
 }
 
-export function getScheduleEntry(dateString, overrides = []) {
+export function getScheduleEntry(dateString, overrides = [], rotations = DEFAULT_ROTATIONS) {
   const date = assertSaturday(dateString);
   const overrideMap = normalizeOverrides(overrides);
   const override = overrideMap.get(dateString);
@@ -90,21 +127,14 @@ export function getScheduleEntry(dateString, overrides = []) {
     };
   }
 
-  const updatedRotation = date >= parseDate(UPDATED_ROTATION_DATE);
-  const participants = updatedRotation ? UPDATED_ROTATION : PARTICIPANTS;
-  const anchor = parseDate(updatedRotation ? UPDATED_ROTATION_DATE : ANCHOR_DATE);
-  const anchorPerson = updatedRotation ? UPDATED_ANCHOR_PERSON : ANCHOR_PERSON;
-  const anchorIndex = participants.indexOf(anchorPerson);
-  const direction = date >= anchor ? 1 : -1;
+  const rotation = getRotationFor(dateString, rotations);
+  const anchor = parseDate(nextSaturdayKey(rotation.start));
   const conductingOffset =
-    direction === 1
+    date >= anchor
       ? countConductingSaturdays(anchor, date, overrideMap)
       : -countConductingSaturdays(date, anchor, overrideMap);
-  const calculatedPerson =
-    participants[
-      (anchorIndex + conductingOffset + participants.length * 10000) %
-        participants.length
-    ];
+  const size = rotation.order.length;
+  const calculatedPerson = rotation.order[((conductingOffset % size) + size) % size];
 
   if (override?.kind !== "assignment" && isFourthSaturday(date)) {
     return {
@@ -128,50 +158,114 @@ export function getScheduleEntry(dateString, overrides = []) {
   };
 }
 
+export function isSwitched(entry) {
+  return entry.kind === "assignment" && entry.source === "override" && entry.person !== entry.calculatedPerson;
+}
+
 export function getSaturdaysInMonth(year, monthIndex) {
   const dates = [];
   const cursor = new Date(Date.UTC(year, monthIndex, 1));
   while (cursor.getUTCMonth() === monthIndex) {
-    if (isSaturday(cursor)) {
-      dates.push(formatDateKey(cursor));
-    }
+    if (isSaturday(cursor)) dates.push(formatDateKey(cursor));
     cursor.setUTCDate(cursor.getUTCDate() + 1);
   }
   return dates;
 }
 
-export function getNextAssignment(fromDateString, overrides = []) {
-  const fromDate = parseDate(fromDateString);
-  const cursor = new Date(fromDate);
-  while (!isSaturday(cursor)) {
-    cursor.setUTCDate(cursor.getUTCDate() + 1);
-  }
-
-  for (let attempts = 0; attempts < 60; attempts += 1) {
-    const entry = getScheduleEntry(formatDateKey(cursor), overrides);
-    if (entry.kind === "assignment") {
-      return entry;
+export function getUpcomingAssignments(
+  fromDateString,
+  overrides = [],
+  rotations = DEFAULT_ROTATIONS,
+  { person = null, limit = 6, maxWeeks = 104 } = {},
+) {
+  const results = [];
+  let dateKey = nextSaturdayKey(fromDateString);
+  for (let week = 0; week < maxWeeks && results.length < limit; week += 1) {
+    const entry = getScheduleEntry(dateKey, overrides, rotations);
+    if (entry.kind === "assignment" && (!person || entry.person === person)) {
+      results.push(entry);
     }
-    cursor.setUTCDate(cursor.getUTCDate() + 7);
+    dateKey = addDays(dateKey, 7);
   }
-
-  throw new Error("Unable to find an upcoming conducting assignment");
+  return results;
 }
 
-export function buildSchedule(startDateString, endDateString, overrides = []) {
-  const start = parseDate(startDateString);
-  const end = parseDate(endDateString);
-  const cursor = new Date(start);
-  while (!isSaturday(cursor)) {
-    cursor.setUTCDate(cursor.getUTCDate() + 1);
-  }
+export function getNextAssignment(fromDateString, overrides = [], rotations = DEFAULT_ROTATIONS) {
+  const [next] = getUpcomingAssignments(fromDateString, overrides, rotations, {
+    limit: 1,
+    maxWeeks: 60,
+  });
+  if (!next) throw new Error("Unable to find an upcoming conducting assignment");
+  return next;
+}
 
+export function buildSchedule(startDateString, endDateString, overrides = [], rotations = DEFAULT_ROTATIONS) {
   const entries = [];
-  while (cursor <= end) {
-    entries.push(getScheduleEntry(formatDateKey(cursor), overrides));
-    cursor.setUTCDate(cursor.getUTCDate() + 7);
+  for (
+    let dateKey = nextSaturdayKey(startDateString);
+    dateKey <= endDateString;
+    dateKey = addDays(dateKey, 7)
+  ) {
+    entries.push(getScheduleEntry(dateKey, overrides, rotations));
   }
   return entries;
+}
+
+export function buildSwap(dateA, dateB, overrides = [], rotations = DEFAULT_ROTATIONS, formatLabel = (d) => d) {
+  const a = getScheduleEntry(dateA, overrides, rotations);
+  const b = getScheduleEntry(dateB, overrides, rotations);
+  if (a.kind !== "assignment" || b.kind !== "assignment") {
+    throw new Error("Both dates must be conducting assignments");
+  }
+  if (a.person === b.person) {
+    throw new Error("Both dates already belong to the same person");
+  }
+  const note = `Switch: ${a.person} ↔ ${b.person}`;
+  return {
+    items: [
+      { date: dateA, kind: "assignment", person: b.person, reason: null, note },
+      { date: dateB, kind: "assignment", person: a.person, reason: null, note },
+    ],
+    description: `${a.person} switched with ${b.person}: ${formatLabel(dateA)} ↔ ${formatLabel(dateB)}.`,
+  };
+}
+
+export function dedupeChanges(changes = []) {
+  return changes.filter(
+    (change, index) =>
+      index === 0 ||
+      change.description !== changes[index - 1].description ||
+      change.date !== changes[index - 1].date,
+  );
+}
+
+function icsEscape(value) {
+  return String(value).replace(/[\\;,]/g, (match) => `\\${match}`).replace(/\n/g, "\\n");
+}
+
+export function buildIcs(entries, { person, generatedAt = new Date(), title = "Conducting — FSG #1 & #2" } = {}) {
+  const stamp = generatedAt.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+  const lines = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//FSG Conducting Schedule//EN",
+    "CALSCALE:GREGORIAN",
+    `X-WR-CALNAME:${icsEscape(`${title}${person ? ` (${person})` : ""}`)}`,
+  ];
+  for (const entry of entries) {
+    lines.push(
+      "BEGIN:VEVENT",
+      `UID:${entry.date}-${entry.person.toLowerCase()}@fsg-conducting-schedule`,
+      `DTSTAMP:${stamp}`,
+      `DTSTART;VALUE=DATE:${entry.date.replaceAll("-", "")}`,
+      `DTEND;VALUE=DATE:${addDays(entry.date, 1).replaceAll("-", "")}`,
+      `SUMMARY:${icsEscape(`${title}: ${entry.person}`)}`,
+      ...(entry.note ? [`DESCRIPTION:${icsEscape(entry.note)}`] : []),
+      "END:VEVENT",
+    );
+  }
+  lines.push("END:VCALENDAR");
+  return `${lines.join("\r\n")}\r\n`;
 }
 
 export function describeScheduleChange(before, after, dateLabel, isReset = false) {

@@ -2,13 +2,19 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta
       name="description"
       content="Shared Saturday field service conducting schedule for FSG #1 and #2."
     />
+    <meta name="theme-color" content="#174f3b" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="FSG Schedule" />
     <title>FSG #1 &amp; #2 Conducting Schedule</title>
-    <link rel="stylesheet" href="./styles.css?v=2" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+    <link rel="stylesheet" href="./styles.css?v=5" />
   </head>
   <body>
     <header class="site-header">
@@ -16,12 +22,16 @@
         <div>
           <p class="eyebrow">Saturday field service</p>
           <h1>FSG #1 &amp; #2<br />Conducting Schedule</h1>
-          <p class="subtitle">
-            A shared rotation for James, Les, Harlan, JP, and Isaac.
-          </p>
+          <p id="subtitle" class="subtitle">A shared conducting rotation.</p>
         </div>
         <div class="header-actions">
           <span id="editor-badge" class="editor-badge" hidden>Editor mode</span>
+          <label class="me-picker">
+            <span>I am</span>
+            <select id="me-select" aria-label="Choose your name to highlight your dates">
+              <option value="">Everyone</option>
+            </select>
+          </label>
         </div>
       </div>
     </header>
@@ -29,12 +39,21 @@
     <main class="layout">
       <section class="next-card" aria-labelledby="next-heading">
         <div>
-          <p class="eyebrow">Up next</p>
+          <p id="next-eyebrow" class="eyebrow">Up next</p>
           <h2 id="next-heading"><span id="next-person">Loading…</span></h2>
           <p id="next-date" class="next-date"></p>
+          <p id="next-meta" class="next-meta"></p>
         </div>
-        <div class="next-mark" aria-hidden="true">→</div>
+        <button id="jump-next" class="next-mark" type="button" aria-label="Show this date on the calendar">→</button>
       </section>
+
+      <div class="action-bar">
+        <button id="open-request" class="button button-primary" type="button">⇄ Request a switch</button>
+        <button id="download-ics" class="button button-secondary" type="button" hidden>
+          📅 Add my dates to calendar
+        </button>
+        <a class="button button-ghost" href="#how-to-switch">How switching works</a>
+      </div>
 
       <p id="status" class="status" role="status" aria-live="polite"></p>
 
@@ -51,27 +70,65 @@
             ›
           </button>
         </div>
-
+        <div id="month-changes" class="month-changes" hidden></div>
         <ol id="calendar-grid" class="saturday-list"></ol>
+      </section>
+
+      <section class="upcoming-card" aria-labelledby="upcoming-heading">
+        <div class="card-heading">
+          <p class="eyebrow">Next few weeks</p>
+          <h2 id="upcoming-heading">Coming up</h2>
+        </div>
+        <ol id="upcoming-list" class="upcoming-list"></ol>
+      </section>
+
+      <section id="how-to-switch" class="howto-card" aria-labelledby="howto-heading">
+        <div class="card-heading">
+          <p class="eyebrow">Need to trade a Saturday?</p>
+          <h2 id="howto-heading">How switching works</h2>
+        </div>
+        <ol class="howto-steps">
+          <li>
+            <strong>Agree with the brother you're trading with.</strong>
+            <span>Pick your date and the date you'll take from him.</span>
+          </li>
+          <li>
+            <strong>Tap “Request a switch.”</strong>
+            <span>Choose both dates, then send the ready-made message by text or email. You choose the recipient. Nothing is sent automatically.</span>
+          </li>
+          <li>
+            <strong>The editor confirms it.</strong>
+            <span>Both dates update together, show a <span class="swap-badge">⇄ switched</span> badge, and appear in Recent changes.</span>
+          </li>
+        </ol>
+        <p class="howto-note">
+          A switch trades only those two Saturdays. Everyone keeps their place in the regular rotation.
+          If you can't make a date and no one can trade, say so in your request.
+        </p>
+        <details id="editor-help" class="editor-help" hidden>
+          <summary>Editor instructions</summary>
+          <ul>
+            <li><strong>Switch two dates:</strong> tap a Saturday → “Switch with another date” → pick the other date → Save. Both dates update in one change.</li>
+            <li><strong>One-off change:</strong> tap a Saturday → choose a person or a no-conducting reason → Save. “Restore default” undoes it.</li>
+            <li><strong>Permanent order change:</strong> use “Change rotation order” below the calendar and pick the first Saturday it applies to. Earlier dates stay the same.</li>
+          </ul>
+        </details>
       </section>
 
       <section class="legend-card" aria-labelledby="legend-heading">
         <div>
           <p class="eyebrow">Rotation</p>
-          <h2 id="legend-heading">Harlan → Les → James → JP → Isaac</h2>
+          <h2 id="legend-heading">Loading…</h2>
+          <p id="rotation-upcoming" class="rotation-upcoming" hidden></p>
           <p>
             Fourth Saturdays and tagged special events pause the rotation. The next
             person keeps their place.
           </p>
+          <button id="open-rotation" class="button button-secondary" type="button" hidden>
+            Change rotation order
+          </button>
         </div>
-        <ul class="legend" aria-label="Calendar color legend">
-          <li><span class="dot dot-james"></span>James</li>
-          <li><span class="dot dot-les"></span>Les</li>
-          <li><span class="dot dot-harlan"></span>Harlan</li>
-          <li><span class="dot dot-jp"></span>JP</li>
-          <li><span class="dot dot-isaac"></span>Isaac</li>
-          <li><span class="dot dot-skip"></span>No conducting</li>
-        </ul>
+        <ul id="legend" class="legend" aria-label="Calendar color legend"></ul>
       </section>
 
       <section class="changes-card" aria-labelledby="changes-heading">
@@ -87,27 +144,36 @@
     </main>
 
     <dialog id="edit-dialog">
-      <form id="edit-form" method="dialog">
+      <form id="edit-form" class="dialog-form" method="dialog">
         <div class="dialog-heading">
           <div>
             <p class="eyebrow">Edit schedule</p>
             <h2 id="edit-date-heading"></h2>
           </div>
-          <button class="icon-button close-button" value="cancel" aria-label="Close editor">×</button>
+          <button class="icon-button close-button" value="cancel" formnovalidate aria-label="Close editor">×</button>
         </div>
 
         <input id="edit-date" name="date" type="hidden" />
         <fieldset>
           <legend>What should happen?</legend>
           <label>
+            <input type="radio" name="kind" value="switch" />
+            Switch with another date
+          </label>
+          <label>
             <input type="radio" name="kind" value="assignment" checked />
-            Conducting assignment
+            Assign someone else (this date only)
           </label>
           <label>
             <input type="radio" name="kind" value="skip" />
             No conducting / special event
           </label>
         </fieldset>
+
+        <label id="switch-field" hidden>
+          Switch with
+          <select id="edit-switch-date" name="switchDate"></select>
+        </label>
 
         <label id="person-field">
           Person
@@ -135,7 +201,76 @@
           <button id="reset-date" class="button button-danger" type="button">
             Restore default
           </button>
-          <button class="button button-primary" type="submit">Save change</button>
+          <button id="save-edit" class="button button-primary" type="submit">Save change</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="request-dialog">
+      <form id="request-form" class="dialog-form" method="dialog">
+        <div class="dialog-heading">
+          <div>
+            <p class="eyebrow">Request a switch</p>
+            <h2>Trade a Saturday</h2>
+          </div>
+          <button class="icon-button close-button" value="cancel" formnovalidate aria-label="Close request">×</button>
+        </div>
+
+        <label>
+          Your name
+          <select id="req-me"></select>
+        </label>
+        <label>
+          Your date
+          <select id="req-my-date"></select>
+        </label>
+        <label>
+          Trade with
+          <select id="req-their-date"></select>
+        </label>
+        <label class="checkbox">
+          <input id="req-agreed" type="checkbox" checked />
+          We've already agreed to this switch
+        </label>
+        <label>
+          Message preview
+          <textarea id="req-message" rows="5" readonly></textarea>
+        </label>
+        <p class="form-hint">Choose how to send it. Your phone opens the message so you can pick the recipient and review it first.</p>
+        <p id="req-error" class="form-error" role="alert"></p>
+        <div class="dialog-actions request-actions">
+          <a id="req-sms" class="button button-primary" href="#">💬 Send as text</a>
+          <a id="req-email" class="button button-secondary" href="#">✉️ Send as email</a>
+          <button id="req-copy" class="button button-ghost" type="button">Copy message</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="rotation-dialog">
+      <form id="rotation-form" class="dialog-form" method="dialog">
+        <div class="dialog-heading">
+          <div>
+            <p class="eyebrow">Editor</p>
+            <h2>Change rotation order</h2>
+          </div>
+          <button class="icon-button close-button" value="cancel" formnovalidate aria-label="Close rotation editor">×</button>
+        </div>
+        <label>
+          Starts on
+          <select id="rot-start"></select>
+        </label>
+        <div>
+          <p class="field-label">New order (first name takes the start date)</p>
+          <ol id="rot-order" class="rot-order"></ol>
+        </div>
+        <p id="rot-preview" class="form-hint"></p>
+        <p id="rot-warning" class="status warning" hidden>
+          Update the Apps Script to the latest version before changing the rotation here.
+        </p>
+        <p id="rot-error" class="form-error" role="alert"></p>
+        <div class="dialog-actions">
+          <span></span>
+          <button id="rot-save" class="button button-primary" type="submit">Save rotation</button>
         </div>
       </form>
     </dialog>

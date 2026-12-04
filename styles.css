@@ -15,6 +15,10 @@
   --jp: #7556a8;
   --isaac: #b64d5f;
   --skip: #6b706d;
+  --accent-text: var(--forest);
+  --field-bg: white;
+  --hover: #f5f7f3;
+  --mine: #fff6df;
 }
 
 * {
@@ -170,7 +174,7 @@ h2 {
 }
 
 .changes-heading .eyebrow {
-  color: var(--forest);
+  color: var(--accent-text);
 }
 
 .changes-heading h2,
@@ -232,7 +236,7 @@ h2 {
 }
 
 .next-card .eyebrow {
-  color: var(--forest);
+  color: var(--accent-text);
 }
 
 .next-date {
@@ -286,7 +290,7 @@ h2 {
   place-items: center;
   border: 1px solid var(--border);
   border-radius: 50%;
-  color: var(--forest);
+  color: var(--accent-text);
   background: transparent;
   font-size: 1.8rem;
   line-height: 1;
@@ -295,7 +299,7 @@ h2 {
 .text-button {
   border: 0;
   padding: 2px 8px;
-  color: var(--forest);
+  color: var(--accent-text);
   background: transparent;
   font-size: 0.84rem;
   font-weight: 750;
@@ -360,8 +364,8 @@ h2 {
   text-align: left;
 }
 
-.saturday-details:not(:disabled):hover {
-  background: #f5f7f3;
+.saturday-details.is-editable:hover {
+  background: var(--hover);
 }
 
 .assignment {
@@ -417,7 +421,7 @@ h2 {
 }
 
 .legend-card .eyebrow {
-  color: var(--forest);
+  color: var(--accent-text);
 }
 
 .legend-card p:last-child {
@@ -479,7 +483,7 @@ dialog::backdrop {
 }
 
 .dialog-heading .eyebrow {
-  color: var(--forest);
+  color: var(--accent-text);
 }
 
 .close-button {
@@ -504,6 +508,7 @@ fieldset label {
 }
 
 select,
+textarea,
 input[type="text"],
 input:not([type]) {
   width: 100%;
@@ -513,7 +518,7 @@ input:not([type]) {
   border-radius: 10px;
   padding: 9px 11px;
   color: var(--ink);
-  background: white;
+  background: var(--field-bg);
 }
 
 .optional {
@@ -601,26 +606,497 @@ input:not([type]) {
   }
 }
 
+[hidden] {
+  display: none !important;
+}
+
+/* ---------- Header controls ---------- */
+
+.me-picker {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.me-picker select {
+  width: auto;
+  min-width: 140px;
+  margin-top: 0;
+  border-color: rgba(255, 255, 255, 0.4);
+  color: white;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.me-picker option {
+  color: #18251f;
+}
+
+/* ---------- Next card ---------- */
+
+.next-meta {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+button.next-mark {
+  border: 0;
+  border-radius: 50%;
+  padding: 0 12px;
+  background: transparent;
+}
+
+button.next-mark:hover {
+  background: var(--hover);
+}
+
+/* ---------- Action bar ---------- */
+
+.action-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: -6px;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  text-decoration: none;
+}
+
+.button-secondary {
+  border: 1px solid var(--border);
+  color: var(--accent-text);
+  background: var(--surface);
+}
+
+.button-ghost {
+  color: var(--accent-text);
+  background: transparent;
+}
+
+/* ---------- Calendar states ---------- */
+
+.saturday-item.is-past {
+  opacity: 0.55;
+}
+
+.saturday-item.is-next {
+  box-shadow: inset 4px 0 0 var(--gold);
+}
+
+.saturday-item.is-mine {
+  background: var(--mine);
+}
+
+.saturday-item.flash {
+  animation: flash 1.6s ease;
+}
+
+@keyframes flash {
+  0%, 40% { background: rgba(216, 168, 78, 0.35); }
+  100% { background: inherit; }
+}
+
+div.saturday-details {
+  cursor: default;
+}
+
+.entry-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.swap-badge,
+.you-tag {
+  display: inline-block;
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-size: 0.74rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.swap-badge {
+  border: 1px solid var(--gold);
+  color: #8a5a10;
+  background: rgba(216, 168, 78, 0.14);
+}
+
+.you-tag {
+  color: white;
+  background: var(--ink);
+}
+
+.month-changes {
+  border-bottom: 1px solid var(--border);
+  padding: 14px 24px;
+  background: rgba(216, 168, 78, 0.08);
+}
+
+.month-changes .eyebrow {
+  margin-bottom: 4px;
+  color: var(--accent-text);
+}
+
+.month-changes ul {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 0.9rem;
+}
+
+/* ---------- Upcoming + how-to ---------- */
+
+.upcoming-card,
+.howto-card {
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  padding: 26px 30px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.card-heading .eyebrow {
+  color: var(--accent-text);
+}
+
+.upcoming-list {
+  display: grid;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.upcoming-item {
+  display: grid;
+  grid-template-columns: 120px minmax(110px, 160px) 1fr;
+  align-items: center;
+  gap: 14px;
+  border-top: 1px solid var(--border);
+  padding: 10px 6px;
+}
+
+.upcoming-item.is-mine {
+  border-radius: 10px;
+  background: var(--mine);
+}
+
+.upcoming-date {
+  font-weight: 750;
+}
+
+.upcoming-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: end;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+
+.howto-steps {
+  display: grid;
+  gap: 14px;
+  margin: 12px 0 16px;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.howto-steps li {
+  display: grid;
+  grid-template-columns: 36px 1fr;
+  gap: 2px 12px;
+  counter-increment: step;
+}
+
+.howto-steps li::before {
+  content: counter(step);
+  display: grid;
+  grid-row: span 2;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border-radius: 50%;
+  color: white;
+  background: var(--forest);
+  font-weight: 800;
+}
+
+.howto-steps span {
+  color: var(--muted);
+}
+
+.howto-note {
+  margin-bottom: 0;
+  border-left: 3px solid var(--gold);
+  padding-left: 12px;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+.editor-help {
+  margin-top: 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 12px 16px;
+}
+
+.editor-help summary {
+  cursor: pointer;
+  font-weight: 800;
+}
+
+.editor-help ul {
+  margin: 10px 0 0;
+  padding-left: 18px;
+  color: var(--muted);
+}
+
+.rotation-upcoming {
+  color: #8a5a10;
+  font-weight: 700;
+}
+
+#open-rotation {
+  margin-top: 14px;
+}
+
+/* ---------- Dialogs ---------- */
+
+.dialog-form {
+  display: grid;
+  gap: 16px;
+  padding: 26px;
+}
+
+textarea {
+  resize: vertical;
+}
+
+.checkbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
+}
+
+.form-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+.field-label {
+  margin-bottom: 6px;
+  font-weight: 700;
+}
+
+.request-actions {
+  flex-wrap: wrap;
+  justify-content: start;
+}
+
+.rot-order {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rot-order li {
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 6px 10px;
+}
+
+.icon-button.small {
+  width: 32px;
+  height: 32px;
+  font-size: 1rem;
+}
+
+.icon-button:disabled {
+  opacity: 0.35;
+}
+
+/* ---------- Wide screens: Saturday cards ---------- */
+
+@media (min-width: 900px) {
+  .saturday-list {
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 1px;
+    background: var(--border);
+  }
+
+  .saturday-item,
+  .saturday-item:last-child {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+    border-bottom: 0;
+  }
+
+  .saturday-date {
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .saturday-details {
+    grid-template-columns: 1fr;
+    align-content: start;
+    min-height: 120px;
+  }
+
+  .saturday-item.is-next {
+    box-shadow: inset 0 4px 0 var(--gold);
+  }
+}
+
+@media (max-width: 720px) {
+  .action-bar .button {
+    flex: 1 1 100%;
+  }
+
+  .upcoming-card,
+  .howto-card {
+    padding: 22px;
+  }
+
+  .upcoming-item {
+    grid-template-columns: 1fr auto;
+  }
+
+  .upcoming-meta {
+    grid-column: 1 / -1;
+    justify-content: start;
+  }
+
+  .me-picker select {
+    flex: 1;
+  }
+}
+
+/* ---------- Dark mode ---------- */
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --ink: #e8eee9;
+    --muted: #a7b4ac;
+    --paper: #0e1712;
+    --surface: #15211b;
+    --border: #2a3a31;
+    --forest: #1f5c45;
+    --accent-text: #8fd1b0;
+    --field-bg: #0f1914;
+    --hover: #1c2c24;
+    --mine: #2a2614;
+    --shadow: 0 18px 50px rgba(0, 0, 0, 0.35);
+  }
+
+  select,
+  textarea,
+  input:not([type]) {
+    border-color: var(--border);
+  }
+
+  .swap-badge,
+  .rotation-upcoming {
+    color: #f0c97d;
+  }
+
+  .button-danger {
+    color: #ffb4a9;
+    background: #3b1d1a;
+  }
+
+  .you-tag {
+    color: var(--paper);
+  }
+}
+
+/* ---------- Print: clean sheet for the bulletin board ---------- */
+
 @media print {
-  .site-header,
+  :root {
+    --ink: black;
+    --muted: #444;
+    --surface: white;
+    --paper: white;
+    --border: #bbb;
+    --mine: white;
+  }
+
   .header-actions,
+  .action-bar,
   .calendar-toolbar button,
-  .status {
-    display: none;
+  .status,
+  .next-mark,
+  .howto-card,
+  .changes-card,
+  .month-changes,
+  #open-rotation,
+  dialog {
+    display: none !important;
   }
 
   body {
     background: white;
   }
 
+  .site-header {
+    color: black;
+    background: white;
+    border-bottom: 2px solid black;
+  }
+
+  .subtitle {
+    color: #444;
+  }
+
+  .header-inner {
+    padding-block: 12px;
+  }
+
   .layout {
     width: 100%;
-    padding: 0;
+    padding: 12px 0 0;
   }
 
   .next-card,
   .calendar-card,
-  .legend-card {
+  .legend-card,
+  .upcoming-card {
+    break-inside: avoid;
     box-shadow: none;
+  }
+
+  .saturday-item.is-past {
+    opacity: 1;
+  }
+
+  .assignment,
+  .dot {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .saturday-item.flash {
+    animation: none;
   }
 }

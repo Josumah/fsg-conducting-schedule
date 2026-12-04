@@ -2,7 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  DEFAULT_ROTATIONS,
+  buildIcs,
+  buildSwap,
+  dedupeChanges,
   describeScheduleChange,
+  getUpcomingAssignments,
+  isSwitched,
+  mergeRotations,
   getNextAssignment,
   getScheduleEntry,
   getSaturdaysInMonth,
@@ -170,4 +177,50 @@ test("describes restoring a date to its default", () => {
     ),
     "Restored October 24, 2026 to the default: No conducting — Kingdom Hall.",
   );
+});
+
+test("a sheet rotation takes over from its start date only", () => {
+  const rotations = mergeRotations(DEFAULT_ROTATIONS, [
+    { start: "2027-01-02", order: ["Isaac", "JP", "James", "Les", "Harlan"] },
+    { start: "2027-02-06", order: ["Bob", "JP", "James", "Les", "Harlan"] },
+  ]);
+
+  assert.equal(rotations.length, 3);
+  assert.equal(getScheduleEntry("2026-12-19", [], rotations).person, "James");
+  assert.equal(getScheduleEntry("2027-01-02", [], rotations).person, "Isaac");
+  assert.equal(getScheduleEntry("2027-01-09", [], rotations).person, "JP");
+});
+
+test("a switch exchanges two dates without shifting the rotation", () => {
+  const swap = buildSwap("2026-12-05", "2026-12-19");
+  assert.equal(swap.description, "Harlan switched with James: 2026-12-05 ↔ 2026-12-19.");
+
+  const switched = getScheduleEntry("2026-12-05", swap.items);
+  assert.equal(switched.person, "James");
+  assert.equal(isSwitched(switched), true);
+  assert.equal(getScheduleEntry("2026-12-19", swap.items).person, "Harlan");
+  assert.equal(getScheduleEntry("2027-01-02", swap.items).person, "JP");
+  assert.throws(() => buildSwap("2026-12-05", "2026-12-26"), /conducting assignments/);
+});
+
+test("lists a person's upcoming turns across skipped Saturdays", () => {
+  const turns = getUpcomingAssignments("2026-12-03", [], DEFAULT_ROTATIONS, {
+    person: "James",
+    limit: 2,
+  });
+  assert.deepEqual(turns.map((entry) => entry.date), ["2026-12-19", "2027-02-06"]);
+});
+
+test("collapses repeated adjacent change-log entries", () => {
+  const entry = { description: "Reason changed", date: "2026-09-26" };
+  assert.equal(dedupeChanges([entry, { ...entry }, { ...entry, date: "2026-10-03" }]).length, 2);
+});
+
+test("builds all-day calendar events", () => {
+  const ics = buildIcs([{ date: "2026-12-19", person: "James", note: "" }], {
+    person: "James",
+    generatedAt: new Date("2026-12-03T00:00:00Z"),
+  });
+  assert.match(ics, /DTSTART;VALUE=DATE:20261219\r\nDTEND;VALUE=DATE:20261220/);
+  assert.match(ics, /SUMMARY:Conducting — FSG #1 & #2: James/);
 });

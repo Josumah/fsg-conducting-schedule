@@ -17,12 +17,33 @@ A responsive shared calendar for the Saturday field service conducting rotation.
 
 ## Features
 
-- Responsive month calendar and mobile agenda
-- Prominent next-assignment card
+- Responsive month calendar (card grid on wide screens, agenda on phones)
+- "I am" picker that highlights your dates and personalizes the next-assignment card
+- Upcoming turns list, past-date dimming, and "⇄ was X" badges on switched dates
+- One-tap switch requests by text or email, with a copyable message
+- Calendar file (.ics) download for one person's upcoming dates
+- Built-in "How switching works" guide
+- Editor switch flow that updates both dates at once, plus a dated rotation editor
+- Dark mode, print-friendly layout, and installable home-screen icon
 - Shared schedule exceptions backed by a Google Sheet
 - Automatic, permanent change log with a public Recent Changes view
 - Public read-only page and separate private editor link
 - No framework or frontend build step
+
+## How to switch with someone
+
+**Anyone (no editor link needed)**
+
+1. Choose your name in **I am** at the top. Your dates are highlighted and listed under **Your upcoming turns**.
+2. Select **Request a switch**, pick your date and the date you want, then choose **Text** or **Email**. The message is prefilled; pick the recipient in your phone's Messages or mail app and send it.
+3. Once an editor saves it, both dates show a **⇄ was …** badge and the change appears in **Recent changes**.
+
+**Editors (private `#edit=` link)**
+
+1. Select one of the two dates on the calendar.
+2. Choose **Switch with another date**, pick the other Saturday, and save. Both dates update together and one log entry is written.
+3. To restore either date, select it and choose **Use default rotation**.
+4. To change the order going forward, use **Change rotation order**, choose the start Saturday and arrange the names. Earlier dates keep the old order.
 
 ## Run locally
 
@@ -64,9 +85,13 @@ Open <http://127.0.0.1:8000>.
 
 The app removes the editor token from the address bar after loading and keeps it in session storage for that browser tab. Anyone who receives the private link can edit the shared schedule. If the link is exposed, replace the `EDIT_TOKEN` script property and redistribute the private link.
 
+### Updating the Apps Script
+
+After changing `apps-script/Code.gs`, paste it into the Apps Script editor, then open **Deploy → Manage deployments → Edit (pencil) → Version: New version → Deploy**. Editing the existing deployment keeps the same `/exec` URL, so `src/config.js` does not need to change. The site detects whether the script supports batched switches and rotation edits; with an older script, switches are saved as two separate edits and the rotation editor is disabled.
+
 ## Data model and security
 
-The Apps Script web app stores schedule exceptions in a `Schedule Overrides` tab and an append-only audit trail in a `Change Log` tab. The site shows the 20 most recent log entries. Public visitors read the effective schedule and recent changes through JSONP, avoiding Apps Script's cross-origin redirect limitations. Editor writes use a no-CORS post and are confirmed by re-reading both the override and its change-log entry before the UI reports success. Changes require the private editor token, and Apps Script validates:
+The Apps Script web app stores schedule exceptions in a `Schedule Overrides` tab, dated rotation orders in a `Rotations` tab, and an append-only audit trail in a `Change Log` tab. The site shows the 20 most recent log entries. Public visitors read the effective schedule and recent changes through JSONP, avoiding Apps Script's cross-origin redirect limitations. Editor writes use a no-CORS post and are confirmed by re-reading both the override and its change-log entry before the UI reports success. Changes require the private editor token, and Apps Script validates:
 
 - Saturday-only dates
 - Known participant names
@@ -77,10 +102,9 @@ Only exceptions are stored. The base rotation is deterministic and remains avail
 
 ## GitHub Pages deployment
 
-The repository is intended to publish directly from the root of the `main` branch:
+The site deploys through GitHub Actions (`.github/workflows/pages.yml`):
 
-1. In **Settings → Pages**, choose **Deploy from a branch**.
-2. Select `main` and `/ (root)`.
-3. Save and wait for the Pages deployment to complete.
+1. In **Settings → Pages**, set **Source** to **GitHub Actions** (one time).
+2. Every push to `main` runs `npm test`, copies the site into `_site`, replaces every `?v=` cache-busting value with the commit SHA, and deploys it. Pull requests run the tests only.
 
-The live URL will be <https://josumah.github.io/fsg-conducting-schedule/>.
+You don't need to bump `?v=` values by hand. The live URL is <https://josumah.github.io/fsg-conducting-schedule/>.

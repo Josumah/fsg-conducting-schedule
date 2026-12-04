@@ -9,6 +9,9 @@ const CHANGE_LOG_HEADERS = [
   "Explanation",
   "Action",
 ];
+const ROTATION_SHEET_NAME = "Rotations";
+const ROTATION_HEADERS = ["StartDate", "Order", "UpdatedAt"];
+const CAPABILITIES = ["batch", "rotation"];
 const PARTICIPANTS = new Set(["James", "Les", "Harlan", "JP", "Isaac"]);
 const REASONS = new Set([
   "kingdom_hall",
@@ -24,6 +27,8 @@ function doGet(event) {
       ok: true,
       overrides: readOverrides(),
       changes: readChanges(),
+      rotations: readRotations(),
+      capabilities: CAPABILITIES,
     };
     return jsonResponse(
       result,
@@ -41,19 +46,39 @@ function doPost(event) {
   try {
     const payload = JSON.parse(event.postData.contents);
     validateEditorToken(payload.editorToken);
-    validateDate(payload.date);
     validateChangeLogPayload(payload);
+
+    let apply;
+    if (payload.action === "delete") {
+      validateDate(payload.date);
+      apply = () => deleteOverride(payload.date);
+    } else if (payload.action === "save") {
+      validateDate(payload.date);
+      const values = normalizeOverride(payload);
+      apply = () => writeOverride(values);
+    } else if (payload.action === "batch") {
+      if (!Array.isArray(payload.items) || payload.items.length < 1 || payload.items.length > 4) {
+        throw new Error("A batch must contain one to four dates");
+      }
+      // Validate every item before writing so a switch is all-or-nothing.
+      const rows = payload.items.map((item) => {
+        validateDate(item.date);
+        return normalizeOverride(item);
+      });
+      payload.date = payload.items.map((item) => item.date).join(" & ");
+      apply = () => rows.forEach(writeOverride);
+    } else if (payload.action === "rotation") {
+      validateDate(payload.date);
+      const order = normalizeRotationOrder(payload.order);
+      apply = () => writeRotation(payload.date, order);
+    } else {
+      throw new Error("Unsupported action");
+    }
 
     const lock = LockService.getScriptLock();
     lock.waitLock(10000);
     try {
-      if (payload.action === "delete") {
-        deleteOverride(payload.date);
-      } else if (payload.action === "save") {
-        saveOverride(payload);
-      } else {
-        throw new Error("Unsupported action");
-      }
+      apply();
       appendChangeLog(payload);
     } finally {
       lock.releaseLock();
@@ -105,7 +130,7 @@ function readChanges() {
     .reverse();
 }
 
-function saveOverride(payload) {
+function normalizeOverride(payload) {
   const kind = String(payload.kind || "");
   const note = String(payload.note || "").trim();
   if (!["assignment", "skip"].includes(kind)) {
@@ -124,21 +149,54 @@ function saveOverride(payload) {
     throw new Error("Select a valid no-conducting reason");
   }
 
-  const sheet = getScheduleSheet();
-  const row = findDateRow(sheet, payload.date);
-  const values = [[
-    payload.date,
-    kind,
-    person,
-    reason,
-    note,
-    new Date().toISOString(),
-  ]];
+  return [payload.date, kind, person, reason, note, new Date().toISOString()];
+}
 
+function writeOverride(values) {
+  const sheet = getScheduleSheet();
+  const row = findDateRow(sheet, values[0]);
   if (row) {
-    sheet.getRange(row, 1, 1, HEADERS.length).setValues(values);
+    sheet.getRange(row, 1, 1, HEADERS.length).setValues([values]);
   } else {
-    sheet.appendRow(values[0]);
+    sheet.appendRow(values);
+  }
+}
+
+function normalizeRotationOrder(order) {
+  if (
+    !Array.isArray(order) ||
+    order.length !== PARTICIPANTS.size ||
+    new Set(order).size !== order.length ||
+    !order.every((person) => PARTICIPANTS.has(person))
+  ) {
+    throw new Error("Rotation must list every conductor exactly once");
+  }
+  return order.map(String);
+}
+
+function readRotations() {
+  const sheet = getRotationSheet();
+  const rowCount = sheet.getLastRow();
+  if (rowCount < 2) return [];
+  return sheet
+    .getRange(2, 1, rowCount - 1, ROTATION_HEADERS.length)
+    .getDisplayValues()
+    .filter((row) => row[0])
+    .map(([start, order]) => ({
+      start,
+      order: order.split(",").map((name) => name.trim()).filter(Boolean),
+    }))
+    .sort((a, b) => a.start.localeCompare(b.start));
+}
+
+function writeRotation(start, order) {
+  const sheet = getRotationSheet();
+  const values = [start, order.join(", "), new Date().toISOString()];
+  const row = findDateRow(sheet, start);
+  if (row) {
+    sheet.getRange(row, 1, 1, ROTATION_HEADERS.length).setValues([values]);
+  } else {
+    sheet.appendRow(values);
   }
 }
 
@@ -185,6 +243,18 @@ function getScheduleSheet() {
   if (!sheet) {
     sheet = spreadsheet.insertSheet(SHEET_NAME);
     sheet.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS]);
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
+function getRotationSheet() {
+  const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = spreadsheet.getSheetByName(ROTATION_SHEET_NAME);
+  if (!sheet) {
+    sheet = spreadsheet.insertSheet(ROTATION_SHEET_NAME);
+    sheet.getRange(1, 1, 1, ROTATION_HEADERS.length).setValues([ROTATION_HEADERS]);
+    sheet.getRange("A:A").setNumberFormat("@");
     sheet.setFrozenRows(1);
   }
   return sheet;
