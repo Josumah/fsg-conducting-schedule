@@ -13,7 +13,10 @@ const ROTATION_SHEET_NAME = "Rotations";
 const ROTATION_HEADERS = ["StartDate", "Order", "UpdatedAt"];
 const AWAY_SHEET_NAME = "Away";
 const AWAY_HEADERS = ["Id", "Person", "StartDate", "EndDate", "Note", "UpdatedAt"];
-const CAPABILITIES = ["batch", "rotation", "away", "event_skip"];
+const CAPABILITIES = ["batch", "rotation", "away", "event_skip", "group"];
+// The group link (GROUP_TOKEN) may only tag these events and manage away time.
+const GROUP_EVENT_REASONS = new Set(["convention", "assembly", "co_visit"]);
+const GROUP_ACTIONS = new Set(["save", "delete", "away_add", "away_delete"]);
 const PARTICIPANTS = new Set(["James", "Les", "Harlan", "JP", "Isaac"]);
 const REASONS = new Set([
   "kingdom_hall",
@@ -48,8 +51,9 @@ function doGet(event) {
 function doPost(event) {
   try {
     const payload = JSON.parse(event.postData.contents);
-    validateEditorToken(payload.editorToken);
+    const role = resolveRole(payload.editorToken);
     validateChangeLogPayload(payload);
+    if (role === "group") validateGroupChange(payload);
 
     let apply;
     if (payload.action === "delete") {
@@ -91,7 +95,7 @@ function doPost(event) {
     lock.waitLock(10000);
     try {
       apply();
-      appendChangeLog(payload);
+      appendChangeLog(role === "group" ? { ...payload, action: `${payload.action} (group link)` } : payload);
     } finally {
       lock.releaseLock();
     }
@@ -356,10 +360,43 @@ function getChangeLogSheet() {
   return sheet;
 }
 
-function validateEditorToken(suppliedToken) {
-  const expectedToken = PropertiesService.getScriptProperties().getProperty("EDIT_TOKEN");
-  if (!expectedToken || suppliedToken !== expectedToken) {
-    throw new Error("Editor link is invalid or expired");
+function resolveRole(suppliedToken) {
+  const properties = PropertiesService.getScriptProperties();
+  const editorToken = properties.getProperty("EDIT_TOKEN");
+  const groupToken = properties.getProperty("GROUP_TOKEN");
+  if (suppliedToken && editorToken && suppliedToken === editorToken) return "editor";
+  if (suppliedToken && groupToken && suppliedToken === groupToken) return "group";
+  throw new Error("Editor link is invalid or expired");
+}
+
+function isGroupEvent(override) {
+  return Boolean(override) && override.kind === "skip" && GROUP_EVENT_REASONS.has(override.reason);
+}
+
+function readOverride(date) {
+  const sheet = getScheduleSheet();
+  const row = findDateRow(sheet, date);
+  if (!row) return null;
+  const [, kind, , reason] = sheet.getRange(row, 1, 1, HEADERS.length).getDisplayValues()[0];
+  return { kind, reason };
+}
+
+function validateGroupChange(payload) {
+  if (!GROUP_ACTIONS.has(payload.action)) {
+    throw new Error("The group link can only mark events and away time. Ask the editor for other changes.");
+  }
+  if (payload.action !== "save" && payload.action !== "delete") return;
+  validateDate(payload.date);
+  const existing = readOverride(payload.date);
+  // Never let the group link overwrite or remove an editor's switch or assignment.
+  if (existing && !isGroupEvent(existing)) {
+    throw new Error("This date was set by the editor. Ask the editor to change it.");
+  }
+  if (payload.action === "save" && !isGroupEvent(payload)) {
+    throw new Error("The group link can only mark a convention, assembly or CO visit.");
+  }
+  if (payload.action === "delete" && !existing) {
+    throw new Error("There's no event on this date to remove.");
   }
 }
 

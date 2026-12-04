@@ -49,6 +49,17 @@ Tap **🏖 I'll be away**, pick your first and last day, and send the message by
 
 Tap **Request a switch → 📅 Event**, pick the Saturday and the event, and send it. The message says who would be skipped and who conducts the next Saturday.
 
+**Everyone (group `#group=` link)**
+
+The group link lets the brothers mark dates themselves, without full editor access:
+
+1. Open the group link once on your phone. It's remembered on that device, so afterwards the normal page works.
+2. Choose your name in **I am**. Every change is logged with your name.
+3. Tap a Saturday to mark it as a **CO Visit**, **Assembly** or **Convention**. Whoever was due is skipped. Tap it again and choose **Restore default** to undo.
+4. Use **+ Add away time** in **Who's away** to add or remove away time.
+
+The group link can't switch dates, assign someone, change the rotation, or change a date the editor already set.
+
 **Editors (private `#edit=` link)**
 
 1. Select one of the two dates on the calendar.
@@ -95,6 +106,14 @@ Open <http://127.0.0.1:8000>.
    Public:  https://josumah.github.io/fsg-conducting-schedule/
    Editor:  https://josumah.github.io/fsg-conducting-schedule/#edit=YOUR_RANDOM_TOKEN
    ```
+
+### Group link
+
+1. In **Project Settings → Script Properties**, add `GROUP_TOKEN` with a second long random token. It must be different from `EDIT_TOKEN`.
+2. Share `https://josumah.github.io/fsg-conducting-schedule/#group=YOUR_GROUP_TOKEN` with the group.
+3. To revoke it, change or delete `GROUP_TOKEN`. No redeploy is needed for property changes.
+
+Apps Script enforces the limits: the group link may only save or remove convention, assembly and CO-visit Saturdays and away time. It can never overwrite an editor's switch or assignment. Its changes are logged with the action marked `(group link)` and the person's name.
 
 The app removes the editor token from the address bar after loading and keeps it in session storage for that browser tab. Anyone who receives the private link can edit the shared schedule. If the link is exposed, replace the `EDIT_TOKEN` script property and redistribute the private link.
 

@@ -41,6 +41,7 @@ const elements = {
   jumpNext: $("#jump-next"),
   status: $("#status"),
   editorBadge: $("#editor-badge"),
+  groupHelp: $("#group-help"),
   editorHelp: $("#editor-help"),
   downloadIcs: $("#download-ics"),
   upcomingList: $("#upcoming-list"),
@@ -128,6 +129,10 @@ let away = mergeAway(DEFAULT_AWAY);
 let capabilities = [];
 let recentChanges = [];
 let editorToken = "";
+// "editor" (full access), "group" (events + away time only), or "" (read-only).
+let role = "";
+const GROUP_REASONS = ["co_visit", "assembly", "convention"];
+const GROUP_TOKEN_KEY = "fsg-group-token";
 let me = localStorage.getItem(ME_KEY) || "";
 if (!PARTICIPANTS.includes(me)) me = "";
 
@@ -186,14 +191,24 @@ function fillSelect(select, options, selected) {
   );
 }
 
-function getEditorToken() {
+function getAccess() {
   const fragment = new URLSearchParams(window.location.hash.slice(1));
-  const tokenFromUrl = fragment.get("edit");
-  if (tokenFromUrl) {
-    sessionStorage.setItem("fsg-editor-token", tokenFromUrl);
-    history.replaceState(null, "", `${location.pathname}${location.search}`);
-  }
-  return tokenFromUrl || sessionStorage.getItem("fsg-editor-token") || "";
+  const editFromUrl = fragment.get("edit");
+  const groupFromUrl = fragment.get("group");
+  if (editFromUrl) sessionStorage.setItem("fsg-editor-token", editFromUrl);
+  // The group link is remembered on the device so brothers can bookmark the plain page.
+  if (groupFromUrl) localStorage.setItem(GROUP_TOKEN_KEY, groupFromUrl);
+  if (editFromUrl || groupFromUrl) history.replaceState(null, "", `${location.pathname}${location.search}`);
+
+  const editor = editFromUrl || sessionStorage.getItem("fsg-editor-token");
+  if (editor) return { token: editor, role: "editor" };
+  const group = localStorage.getItem(GROUP_TOKEN_KEY);
+  if (group) return { token: group, role: "group" };
+  return { token: "", role: "" };
+}
+
+function isGroupEvent(override) {
+  return Boolean(override) && override.kind === "skip" && GROUP_REASONS.includes(override.reason);
 }
 
 // ---------- Data loading ----------
@@ -495,10 +510,15 @@ function jumpToDate(dateKey) {
 
 async function postToBackend(body) {
   if (!isBackendConfigured()) throw new Error("Shared editing is not configured yet.");
+  const payload = { ...body, editorToken };
+  if (role === "group") {
+    if (!me) throw new Error("Choose your name in “I am” at the top first, so the change log shows who made it.");
+    payload.description = `${body.description} (marked by ${me})`;
+  }
   await fetch(SCHEDULE_API_URL, {
     method: "POST",
     mode: "no-cors",
-    body: JSON.stringify({ ...body, editorToken }),
+    body: JSON.stringify(payload),
   });
   await new Promise((resolve) => window.setTimeout(resolve, 800));
 }
@@ -633,8 +653,34 @@ function openEditor(dateKey) {
     option.textContent = away_ ? `${option.value} (away)` : option.value;
   }
   elements.resetDate.hidden = !override;
+  elements.saveEdit.disabled = false;
+  applyRoleToEditor(dateKey, override);
   updateEditorFields();
   elements.dialog.showModal();
+}
+
+// The group link only offers convention / assembly / CO visit, and can't touch editor changes.
+function applyRoleToEditor(dateKey, override) {
+  const isGroup = role === "group";
+  for (const input of elements.editForm.querySelectorAll('input[name="kind"]')) {
+    input.closest("label").hidden = isGroup && input.value !== "skip";
+  }
+  for (const option of elements.editReason.options) {
+    const allowed = !isGroup || GROUP_REASONS.includes(option.value);
+    option.hidden = !allowed;
+    option.disabled = !allowed;
+  }
+  if (!isGroup) return;
+  elements.editForm.elements.kind.value = "skip";
+  if (!GROUP_REASONS.includes(elements.editReason.value)) {
+    elements.editReason.value = "co_visit";
+    elements.editSkipPerson.checked = capabilities.includes("event_skip");
+  }
+  elements.resetDate.hidden = !isGroupEvent(override);
+  if (override && !isGroupEvent(override)) {
+    elements.saveEdit.disabled = true;
+    elements.editError.textContent = "This date was set by the editor. Ask James to change it.";
+  }
 }
 
 function updateEditorFields() {
@@ -1145,13 +1191,15 @@ function changeMonth(offset) {
 }
 
 async function init() {
-  editorToken = getEditorToken();
-  const isEditor = Boolean(editorToken);
-  elements.editorBadge.hidden = !isEditor;
+  ({ token: editorToken, role } = getAccess());
+  const isEditor = role === "editor";
+  elements.editorBadge.hidden = !role;
+  elements.editorBadge.textContent = isEditor ? "Editor mode" : "Group link";
   elements.editorHelp.hidden = !isEditor;
+  elements.groupHelp.hidden = role !== "group";
   elements.openRotation.hidden = !isEditor;
-  elements.openAwayEditor.hidden = !isEditor;
-  document.body.classList.toggle("is-editor", isEditor);
+  elements.openAwayEditor.hidden = !role;
+  document.body.classList.toggle("is-editor", Boolean(role));
 
   renderHeader();
   fillSelect(elements.editPerson, PARTICIPANTS.map((p) => ({ value: p, label: p })));
