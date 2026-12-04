@@ -120,13 +120,20 @@
         <p class="howto-note">
           A switch trades only those two Saturdays. Everyone keeps their place in the regular rotation.
           If you can't make a date and no one can trade, tap <strong>“I'll be away”</strong> instead and
-          send your dates. Your turn is skipped and the rotation moves up.
+          send your dates. Your turn is skipped and the rotation moves up. You can't trade onto a
+          Saturday when you're away, and the list only offers brothers who are available.
+        </p>
+        <p class="howto-note">
+          <strong>Conventions, assemblies and CO visits:</strong> there's no conducting that Saturday.
+          Whoever was due is skipped, and the next brother conducts the following Saturday.
+          Fourth-Saturday Kingdom Hall days just pause the rotation.
         </p>
         <details id="editor-help" class="editor-help" hidden>
           <summary>Editor instructions</summary>
           <ul>
             <li><strong>Switch two dates:</strong> tap a Saturday → “Switch with another date” → pick the other date → Save. Both dates update in one change.</li>
             <li><strong>One-off change:</strong> tap a Saturday → choose a person or a no-conducting reason → Save. “Restore default” undoes it.</li>
+            <li><strong>Convention, assembly or CO visit:</strong> tap the Saturday → “No conducting / special event” → pick the event. “Skip the person who was due” is on by default, so the rotation moves up. The preview shows every date that changes.</li>
             <li><strong>Vacation:</strong> use “Add away time” in Who's away, then pick the person and the first and last day. Any turn in that window is skipped and everyone after moves up. Remove the entry to undo it.</li>
             <li><strong>Permanent order change:</strong> use “Change rotation order” below the calendar and pick the first Saturday it applies to. Earlier dates stay the same.</li>
           </ul>
@@ -139,8 +146,8 @@
           <h2 id="legend-heading">Loading…</h2>
           <p id="rotation-upcoming" class="rotation-upcoming" hidden></p>
           <p>
-            Fourth Saturdays and tagged special events pause the rotation. The next
-            person keeps their place.
+            Fourth-Saturday Kingdom Hall days pause the rotation. Conventions, assemblies and CO
+            visits skip whoever was due, and the rotation moves up.
           </p>
           <button id="open-rotation" class="button button-secondary" type="button" hidden>
             Change rotation order
@@ -209,6 +216,16 @@
           </select>
         </label>
 
+        <div id="skip-person-field" class="field-group" hidden>
+          <label class="checkbox">
+            <input id="edit-skip-person" type="checkbox" />
+            <span id="skip-person-label">Skip the person who was due</span>
+          </label>
+          <p id="skip-person-hint" class="form-hint"></p>
+        </div>
+
+        <div id="edit-preview" class="away-preview" aria-live="polite"></div>
+
         <label>
           Explanation or note <span class="optional">(optional)</span>
           <input id="edit-note" name="note" maxlength="160" />
@@ -236,8 +253,9 @@
 
         <fieldset class="segmented">
           <legend class="visually-hidden">Request type</legend>
-          <label><input type="radio" name="reqmode" value="trade" checked /> ⇄ Trade a date</label>
-          <label><input type="radio" name="reqmode" value="away" /> 🏖 I'll be away</label>
+          <label><input type="radio" name="reqmode" value="trade" checked /> ⇄ Trade</label>
+          <label><input type="radio" name="reqmode" value="away" /> 🏖 Away</label>
+          <label><input type="radio" name="reqmode" value="event" /> 📅 Event</label>
         </fieldset>
         <label>
           Your name
@@ -256,6 +274,22 @@
             <input id="req-agreed" type="checkbox" checked />
             We've already agreed to this switch
           </label>
+        </div>
+        <div id="req-event-fields" class="field-group" hidden>
+          <label>
+            Saturday
+            <select id="req-event-date"></select>
+          </label>
+          <label>
+            Event
+            <select id="req-event-reason">
+              <option value="co_visit">CO Visit</option>
+              <option value="assembly">Assembly</option>
+              <option value="convention">Convention</option>
+              <option value="other">Other</option>
+            </select>
+          </label>
+          <p id="req-event-impact" class="form-hint"></p>
         </div>
         <div id="req-away-fields" class="field-group date-pair" hidden>
           <label>

@@ -983,6 +983,18 @@ textarea {
   color: var(--muted);
 }
 
+.skipped-tag {
+  display: inline-block;
+  margin-top: 6px;
+  border: 1px dashed var(--skip);
+  border-radius: 999px;
+  padding: 2px 9px;
+  color: var(--muted);
+  font-size: 0.74rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
 .away-now,
 .away-badge {
   display: inline-block;
@@ -1010,7 +1022,7 @@ textarea {
 
 .segmented {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: 0;
   border: 1px solid var(--border);
   border-radius: 999px;

@@ -3,6 +3,8 @@ import {
   DEFAULT_AWAY,
   DEFAULT_ROTATIONS,
   PARTICIPANTS,
+  SKIP_PERSON_REASONS,
+  SKIP_REASONS,
   addDays,
   buildIcs,
   buildSwap,
@@ -14,12 +16,15 @@ import {
   getSaturdaysInMonth,
   getScheduleEntry,
   getUpcomingAssignments,
+  isAway,
+  isFourthSaturday,
   isSwitched,
   isValidRotationOrder,
   mergeAway,
   mergeRotations,
   nextSaturdayKey,
   parseDate,
+  swapConflict,
 } from "./schedule.js?v=5";
 
 const $ = (selector) => document.querySelector(selector);
@@ -93,6 +98,14 @@ const elements = {
   awayWarning: $("#away-warning"),
   awayError: $("#away-error"),
   awaySave: $("#away-save"),
+  skipPersonField: $("#skip-person-field"),
+  editSkipPerson: $("#edit-skip-person"),
+  skipPersonHint: $("#skip-person-hint"),
+  editPreview: $("#edit-preview"),
+  reqEventFields: $("#req-event-fields"),
+  reqEventDate: $("#req-event-date"),
+  reqEventReason: $("#req-event-reason"),
+  reqEventImpact: $("#req-event-impact"),
 };
 
 const utc = { timeZone: "UTC" };
@@ -230,6 +243,7 @@ async function loadOverrides() {
     reason: item.reason,
     note: item.note ?? "",
     updatedAt: item.updatedAt,
+    skipPerson: item.skipPerson === true || String(item.skipPerson).toUpperCase() === "TRUE",
   }));
   rotations = mergeRotations(DEFAULT_ROTATIONS, Array.isArray(result.rotations) ? result.rotations : []);
   away = mergeAway(DEFAULT_AWAY, Array.isArray(result.away) ? result.away : []);
@@ -247,7 +261,10 @@ async function loadOverrides() {
 function entryMarkup(entry) {
   if (entry.kind !== "assignment") {
     const note = entry.note && entry.reason !== "other" ? `<span class="note">${escapeHtml(entry.note)}</span>` : "";
-    return `<span class="assignment is-skip">No conducting · ${escapeHtml(entry.label)}</span>${note}`;
+    const skipped = entry.skippedPerson
+      ? `<span class="entry-meta"><span class="skipped-tag" title="Turn skipped for this event">⤼ ${escapeHtml(entry.skippedPerson)} skipped</span></span>`
+      : "";
+    return `<span class="assignment is-skip">No conducting · ${escapeHtml(entry.label)}</span>${skipped}${note}`;
   }
   const switched = isSwitched(entry)
     ? `<span class="swap-badge" title="Switched date">⇄ was ${escapeHtml(entry.calculatedPerson)}</span>`
@@ -359,7 +376,7 @@ function renderCalendar() {
   if (monthOverrides.length) {
     const items = monthOverrides.map((entry) => {
       const what = entry.kind === "skip"
-        ? `No conducting — ${entry.label}`
+        ? `No conducting — ${entry.label}${entry.skippedPerson ? ` (${entry.skippedPerson} skipped)` : ""}`
         : isSwitched(entry)
           ? `${entry.person} (switched with ${entry.calculatedPerson})`
           : entry.awaySkipped?.length
@@ -492,7 +509,8 @@ function overrideMatches(saved, expected) {
     saved.kind === expected.kind &&
     (saved.person || null) === (expected.person || null) &&
     (saved.reason || null) === (expected.reason || null) &&
-    saved.note === expected.note
+    saved.note === expected.note &&
+    (saved.skipPerson === true) === (expected.skipPerson === true)
   );
 }
 
@@ -524,8 +542,67 @@ function switchOptions(dateKey) {
   const entry = entryFor(dateKey);
   const start = dateKey < todayKey() ? dateKey : todayKey();
   return getUpcomingAssignments(addDays(start, -1), overrides, rotations, { away, limit: 30 })
-    .filter((other) => other.date !== dateKey && other.person !== entry.person)
+    .filter((other) => other.date !== dateKey && other.person !== entry.person && !swapConflict(entry, other, away))
     .map((other) => ({ value: other.date, label: `${mediumLabel(other.date)} — ${other.person}` }));
+}
+
+// Lists conducting Saturdays whose person changes between two versions of the schedule.
+function scheduleDiff(fromDateKey, nextOverrides, nextAway = away, limit = 8) {
+  const changes = [];
+  let dateKey = nextSaturdayKey(fromDateKey);
+  for (let week = 0; week < 40 && changes.length < limit; week += 1) {
+    const before = entryFor(dateKey);
+    const after = entryFor(dateKey, nextOverrides, nextAway);
+    const beforeLabel = before.kind === "assignment" ? before.person : `No conducting (${before.label})`;
+    const afterLabel = after.kind === "assignment" ? after.person : `No conducting (${after.label})`;
+    if (beforeLabel !== afterLabel) changes.push({ date: dateKey, from: beforeLabel, to: afterLabel });
+    dateKey = addDays(dateKey, 7);
+  }
+  return changes;
+}
+
+function diffMarkup(changes, emptyText) {
+  if (!changes.length) return `<p class="form-hint">${escapeHtml(emptyText)}</p>`;
+  return `
+    <p class="field-label">These dates will change</p>
+    <ul>${changes
+      .map((c) => `<li><strong>${escapeHtml(mediumLabel(c.date))}</strong> · ${escapeHtml(c.from)} → ${escapeHtml(c.to)}</li>`)
+      .join("")}</ul>`;
+}
+
+function draftEditOverride() {
+  const kind = elements.editForm.elements.kind.value;
+  const date = elements.editDate.value;
+  if (kind === "switch") return null;
+  return {
+    date,
+    kind,
+    person: kind === "assignment" ? elements.editPerson.value : null,
+    reason: kind === "skip" ? elements.editReason.value : null,
+    note: elements.editNote.value.trim(),
+    skipPerson: kind === "skip" && capabilities.includes("event_skip") && elements.editSkipPerson.checked,
+  };
+}
+
+function renderEditPreview() {
+  const draft = draftEditOverride();
+  const dateKey = elements.editDate.value;
+  if (!draft) {
+    elements.editPreview.innerHTML = "";
+    return;
+  }
+  const next = [...overrides.filter((o) => o.date !== dateKey), draft];
+  const after = entryFor(dateKey, next);
+  if (draft.kind === "skip") {
+    elements.skipPersonHint.textContent = !capabilities.includes("event_skip")
+      ? "Update the Apps Script to the latest version to skip the person who was due. Until then, this date pauses the rotation."
+      : isFourthSaturday(parseDate(dateKey))
+        ? "Nobody is due on a fourth Saturday, so nobody is skipped."
+        : after.skippedPerson
+          ? `${after.skippedPerson} was due and will be skipped. Everyone after moves up one Saturday.`
+          : "The rotation pauses: whoever was due conducts the next Saturday instead.";
+  }
+  elements.editPreview.innerHTML = diffMarkup(scheduleDiff(dateKey, next), "No other dates change.");
 }
 
 function openEditor(dateKey) {
@@ -546,6 +623,15 @@ function openEditor(dateKey) {
     override?.person ?? (entry.kind === "assignment" ? entry.person : PARTICIPANTS[0]);
   elements.editReason.value =
     override?.reason ?? (entry.kind === "skip" ? entry.reason : "convention");
+  const canSkip = capabilities.includes("event_skip");
+  elements.editSkipPerson.disabled = !canSkip;
+  elements.editSkipPerson.checked =
+    canSkip && (override?.kind === "skip" ? override.skipPerson === true : SKIP_PERSON_REASONS.has(elements.editReason.value));
+  for (const option of elements.editPerson.options) {
+    const away_ = isAway(option.value, dateKey, away);
+    option.disabled = away_;
+    option.textContent = away_ ? `${option.value} (away)` : option.value;
+  }
   elements.resetDate.hidden = !override;
   updateEditorFields();
   elements.dialog.showModal();
@@ -556,7 +642,9 @@ function updateEditorFields() {
   elements.switchField.hidden = kind !== "switch";
   elements.personField.hidden = kind !== "assignment";
   elements.reasonField.hidden = kind !== "skip";
+  elements.skipPersonField.hidden = kind !== "skip";
   elements.saveEdit.textContent = kind === "switch" ? "Switch both dates" : "Save change";
+  renderEditPreview();
 }
 
 async function saveSwitch(dateKey, otherDate, note) {
@@ -609,7 +697,11 @@ async function handleSave(event) {
           person: kind === "assignment" ? formData.get("person") : null,
           reason: kind === "skip" ? formData.get("reason") : null,
           note,
+          skipPerson: kind === "skip" && capabilities.includes("event_skip") && elements.editSkipPerson.checked,
         };
+        if (kind === "assignment" && isAway(payload.person, dateKey, away)) {
+          throw new Error(`${payload.person} is away on ${logLabel(dateKey)}.`);
+        }
         const before = entryFor(dateKey);
         const after = entryFor(dateKey, [...overrides.filter((o) => o.date !== dateKey), payload]);
         const changeId = crypto.randomUUID();
@@ -674,15 +766,23 @@ function openRequest(mode = "trade") {
   if (!elements.reqAwayEnd.value || elements.reqAwayEnd.value < elements.reqAwayStart.value) {
     elements.reqAwayEnd.value = addDays(elements.reqAwayStart.value, 7);
   }
+  refreshEventDates();
   refreshRequestDates();
   elements.requestDialog.showModal();
 }
 
+const REQUEST_TITLES = {
+  trade: "Trade a Saturday",
+  away: "Let the group know you'll be away",
+  event: "Report a convention, assembly or CO visit",
+};
+
 function updateRequestMode() {
-  const isAway = requestMode() === "away";
-  elements.reqTradeFields.hidden = isAway;
-  elements.reqAwayFields.hidden = !isAway;
-  elements.reqTitle.textContent = isAway ? "Let the group know you'll be away" : "Trade a Saturday";
+  const mode = requestMode();
+  elements.reqTradeFields.hidden = mode !== "trade";
+  elements.reqAwayFields.hidden = mode !== "away";
+  elements.reqEventFields.hidden = mode !== "event";
+  elements.reqTitle.textContent = REQUEST_TITLES[mode];
 }
 
 function setRequestLinks(message, subject) {
@@ -723,18 +823,67 @@ function refreshRequestDates() {
   const requester = elements.reqMe.value;
   const upcoming = getUpcomingAssignments(todayKey(), overrides, rotations, { away, limit: 30 });
   const mine = upcoming.filter((entry) => entry.person === requester).slice(0, 6);
-  const theirs = upcoming.filter((entry) => entry.person !== requester).slice(0, 16);
   fillSelect(elements.reqMyDate, mine.map((e) => ({ value: e.date, label: mediumLabel(e.date) })));
+  refreshTheirDates(upcoming);
+}
+
+// Only offer trades where neither brother is away on the Saturday he'd take.
+function refreshTheirDates(upcoming = getUpcomingAssignments(todayKey(), overrides, rotations, { away, limit: 30 })) {
+  const requester = elements.reqMe.value;
+  const myDate = elements.reqMyDate.value;
+  const mine = myDate ? { date: myDate, person: requester } : null;
+  const theirs = upcoming
+    .filter((entry) => entry.person !== requester && (!mine || !swapConflict(mine, entry, away)))
+    .slice(0, 16);
   fillSelect(
     elements.reqTheirDate,
-    theirs.map((e) => ({ value: e.date, label: `${mediumLabel(e.date)} — ${e.person}`, person: e.person })),
+    theirs.map((e) => ({ value: e.date, label: `${mediumLabel(e.date)} — ${e.person}` })),
   );
   updateRequestMessage();
+}
+
+function refreshEventDates() {
+  const first = nextSaturdayKey(todayKey());
+  const dates = Array.from({ length: 26 }, (_, i) => addDays(first, i * 7)).filter((d) => entryFor(d).kind === "assignment");
+  const current = elements.reqEventDate.value;
+  fillSelect(
+    elements.reqEventDate,
+    dates.map((d) => ({ value: d, label: `${mediumLabel(d)} — ${entryFor(d).person}` })),
+    dates.includes(current) ? current : dates[0],
+  );
+}
+
+function updateEventRequestMessage() {
+  const requester = elements.reqMe.value;
+  const dateKey = elements.reqEventDate.value;
+  const reason = elements.reqEventReason.value;
+  if (!dateKey) {
+    elements.reqError.textContent = "No upcoming Saturdays are available.";
+    elements.reqMessage.value = "";
+    return;
+  }
+  elements.reqError.textContent = "";
+  const label = reason === "other" ? "Special event" : SKIP_REASONS[reason];
+  const phrase = reason === "other" ? "a special event" : `the ${label}`;
+  const draft = { date: dateKey, kind: "skip", reason, note: "", skipPerson: SKIP_PERSON_REASONS.has(reason) };
+  const next = [...overrides.filter((o) => o.date !== dateKey), draft];
+  const event = entryFor(dateKey, next);
+  const following = getUpcomingAssignments(addDays(dateKey, 1), next, rotations, { away, limit: 1 })[0];
+  const impact = event.skippedPerson
+    ? `${event.skippedPerson} was due and would be skipped, so ${following?.person ?? "the next brother"} would conduct ${following ? longLabel(following.date) : "the following Saturday"}.`
+    : `${entryFor(dateKey).person} was due and would conduct the next Saturday instead.`;
+  elements.reqEventImpact.textContent = impact;
+  setRequestLinks(
+    `Hi! ${longLabel(dateKey)} is ${phrase}, so there's no conducting that day. Could you mark it on the conducting schedule? ${impact}` +
+      `\n\n— ${requester}\n${SITE_URL}`,
+    `${label} on ${mediumLabel(dateKey)}: no conducting`,
+  );
 }
 
 function updateRequestMessage() {
   updateRequestMode();
   if (requestMode() === "away") return updateAwayRequestMessage();
+  if (requestMode() === "event") return updateEventRequestMessage();
   const requester = elements.reqMe.value;
   const myDate = elements.reqMyDate.value;
   const theirDate = elements.reqTheirDate.value;
@@ -1025,7 +1174,13 @@ async function init() {
     renderCalendar();
   });
   elements.jumpNext.addEventListener("click", () => jumpToDate(elements.jumpNext.dataset.date));
-  elements.editForm.addEventListener("change", updateEditorFields);
+  elements.editForm.addEventListener("change", (event) => {
+    if (event.target === elements.editReason && capabilities.includes("event_skip")) {
+      elements.editSkipPerson.checked = SKIP_PERSON_REASONS.has(elements.editReason.value);
+    }
+    updateEditorFields();
+  });
+  elements.editNote.addEventListener("input", renderEditPreview);
   elements.editForm.addEventListener("submit", handleSave);
   elements.resetDate.addEventListener("click", handleReset);
   $("#open-request").addEventListener("click", () => openRequest("trade"));
@@ -1041,7 +1196,8 @@ async function init() {
   elements.awayForm.addEventListener("change", renderAwayPreview);
   elements.awayForm.addEventListener("submit", saveAway);
   elements.reqMe.addEventListener("change", refreshRequestDates);
-  for (const input of [elements.reqMyDate, elements.reqTheirDate, elements.reqAgreed]) {
+  elements.reqMyDate.addEventListener("change", () => refreshTheirDates());
+  for (const input of [elements.reqTheirDate, elements.reqAgreed, elements.reqEventDate, elements.reqEventReason]) {
     input.addEventListener("change", updateRequestMessage);
   }
   elements.reqCopy.addEventListener("click", copyRequest);

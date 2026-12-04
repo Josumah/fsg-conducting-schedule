@@ -24,6 +24,9 @@ export const SKIP_REASONS = {
   other: "Other",
 };
 
+// Event reasons that use up the turn of whoever was due (instead of pausing the rotation).
+export const SKIP_PERSON_REASONS = new Set(["convention", "assembly", "co_visit"]);
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export function parseDate(dateString) {
@@ -128,6 +131,10 @@ function isManualSkip(override) {
   return override?.kind === "skip";
 }
 
+function isSkipPersonEvent(date, override) {
+  return isManualSkip(override) && override.skipPerson === true && !isFourthSaturday(date);
+}
+
 function isConductingSaturday(date, override) {
   if (isManualSkip(override)) return false;
   return !isFourthSaturday(date) || override?.kind === "assignment";
@@ -145,7 +152,8 @@ function rotationPointer(anchor, date, overrideMap, order, away) {
   let pointer = 0;
   for (let cursor = new Date(anchor); cursor < date; cursor = new Date(cursor.getTime() + 7 * DAY_MS)) {
     const key = formatDateKey(cursor);
-    if (isConductingSaturday(cursor, overrideMap.get(key))) {
+    const override = overrideMap.get(key);
+    if (isConductingSaturday(cursor, override) || isSkipPersonEvent(cursor, override)) {
       pointer = pickAvailable(pointer, order, key, away) + 1;
     }
   }
@@ -171,19 +179,6 @@ export function getScheduleEntry(dateString, overrides = [], rotations = DEFAULT
   const overrideMap = normalizeOverrides(overrides);
   const override = overrideMap.get(dateString);
 
-  if (isManualSkip(override)) {
-    const reason = override.reason ?? "other";
-    return {
-      date: dateString,
-      kind: "skip",
-      reason,
-      label: reason === "other" && override.note ? override.note : SKIP_REASONS[reason],
-      note: override.note ?? "",
-      source: "override",
-      updatedAt: override.updatedAt,
-    };
-  }
-
   const rotation = getRotationFor(dateString, rotations);
   const anchor = parseDate(nextSaturdayKey(rotation.start));
   const size = rotation.order.length;
@@ -197,6 +192,22 @@ export function getScheduleEntry(dateString, overrides = [], rotations = DEFAULT
     for (let index = pointer; index < chosen; index += 1) awaySkipped.push(at(index));
   } else {
     calculatedPerson = at(-countConductingSaturdays(date, anchor, overrideMap));
+  }
+
+  if (isManualSkip(override)) {
+    const reason = override.reason ?? "other";
+    const skippedPerson = isSkipPersonEvent(date, override) && date >= anchor ? calculatedPerson : null;
+    return {
+      date: dateString,
+      kind: "skip",
+      reason,
+      label: reason === "other" && override.note ? override.note : SKIP_REASONS[reason],
+      note: override.note ?? "",
+      skipPerson: override.skipPerson === true,
+      skippedPerson,
+      source: "override",
+      updatedAt: override.updatedAt,
+    };
   }
 
   if (override?.kind !== "assignment" && isFourthSaturday(date)) {
@@ -276,6 +287,13 @@ export function buildSchedule(startDateString, endDateString, overrides = [], ro
   return entries;
 }
 
+// A switch moves each person onto the other's date, so neither may be away on the date they'd take.
+export function swapConflict(a, b, away = []) {
+  if (isAway(b.person, a.date, away)) return `${b.person} is away on ${a.date}`;
+  if (isAway(a.person, b.date, away)) return `${a.person} is away on ${b.date}`;
+  return "";
+}
+
 export function buildSwap(dateA, dateB, overrides = [], rotations = DEFAULT_ROTATIONS, formatLabel = (d) => d, away = []) {
   const a = getScheduleEntry(dateA, overrides, rotations, away);
   const b = getScheduleEntry(dateB, overrides, rotations, away);
@@ -285,6 +303,8 @@ export function buildSwap(dateA, dateB, overrides = [], rotations = DEFAULT_ROTA
   if (a.person === b.person) {
     throw new Error("Both dates already belong to the same person");
   }
+  if (isAway(b.person, dateA, away)) throw new Error(`${b.person} is away on ${formatLabel(dateA)}`);
+  if (isAway(a.person, dateB, away)) throw new Error(`${a.person} is away on ${formatLabel(dateB)}`);
   const note = `Switch: ${a.person} ↔ ${b.person}`;
   return {
     items: [
@@ -348,6 +368,9 @@ export function describeScheduleChange(before, after, dateLabel, isReset = false
   }
 
   if (before.kind === "assignment" && after.kind === "skip") {
+    if (after.skippedPerson) {
+      return `${after.label} on ${dateLabel}: ${after.skippedPerson}'s turn is skipped and the rotation moves up.`;
+    }
     return `${before.person}'s conducting day changed to ${after.label} on ${dateLabel}.`;
   }
 

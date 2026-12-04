@@ -1,5 +1,5 @@
 const SHEET_NAME = "Schedule Overrides";
-const HEADERS = ["Date", "Kind", "Person", "Reason", "Note", "UpdatedAt"];
+const HEADERS = ["Date", "Kind", "Person", "Reason", "Note", "UpdatedAt", "SkipPerson"];
 const CHANGE_LOG_SHEET_NAME = "Change Log";
 const CHANGE_LOG_HEADERS = [
   "ChangeId",
@@ -13,7 +13,7 @@ const ROTATION_SHEET_NAME = "Rotations";
 const ROTATION_HEADERS = ["StartDate", "Order", "UpdatedAt"];
 const AWAY_SHEET_NAME = "Away";
 const AWAY_HEADERS = ["Id", "Person", "StartDate", "EndDate", "Note", "UpdatedAt"];
-const CAPABILITIES = ["batch", "rotation", "away"];
+const CAPABILITIES = ["batch", "rotation", "away", "event_skip"];
 const PARTICIPANTS = new Set(["James", "Les", "Harlan", "JP", "Isaac"]);
 const REASONS = new Set([
   "kingdom_hall",
@@ -111,13 +111,14 @@ function readOverrides() {
     .getRange(2, 1, rowCount - 1, HEADERS.length)
     .getDisplayValues()
     .filter((row) => row[0])
-    .map(([date, kind, person, reason, note, updatedAt]) => ({
+    .map(([date, kind, person, reason, note, updatedAt, skipPerson]) => ({
       date,
       kind,
       person: person || null,
       reason: reason || null,
       note,
       updatedAt,
+      skipPerson: String(skipPerson).toUpperCase() === "TRUE",
     }))
     .sort((a, b) => a.date.localeCompare(b.date));
 }
@@ -160,8 +161,13 @@ function normalizeOverride(payload) {
   if (kind === "skip" && !REASONS.has(reason)) {
     throw new Error("Select a valid no-conducting reason");
   }
+  if (payload.skipPerson !== undefined && typeof payload.skipPerson !== "boolean") {
+    throw new Error("Skip setting is invalid");
+  }
+  // Only event Saturdays can use up the turn of the person who was due.
+  const skipPerson = kind === "skip" && payload.skipPerson === true ? "TRUE" : "";
 
-  return [payload.date, kind, person, reason, note, new Date().toISOString()];
+  return [payload.date, kind, person, reason, note, new Date().toISOString(), skipPerson];
 }
 
 function writeOverride(values) {
@@ -318,6 +324,9 @@ function getScheduleSheet() {
     sheet = spreadsheet.insertSheet(SHEET_NAME);
     sheet.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS]);
     sheet.setFrozenRows(1);
+  } else if (sheet.getRange(1, HEADERS.length).getDisplayValue() !== HEADERS[HEADERS.length - 1]) {
+    // Sheets created before the SkipPerson column get the new header added in place.
+    sheet.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS]);
   }
   return sheet;
 }

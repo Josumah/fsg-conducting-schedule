@@ -8,10 +8,12 @@ A responsive shared calendar for the Saturday field service conducting rotation.
 - The fourth Saturday of every month is **Kingdom Hall — No conducting**.
 - Editors can override a fourth Saturday with an assignment or another no-conducting reason.
 - A fourth-Saturday assignment consumes a normal turn and advances the rotation; restoring the default returns it to a paused Kingdom Hall date.
-- Convention, assembly, CO-visit, and other special-event Saturdays can be tagged manually.
-- Every no-conducting Saturday pauses the rotation and does not consume a turn.
+- Conducting happens on Saturdays only.
+- **Convention, assembly and CO-visit Saturdays skip the person who was due.** There's no conducting that day, that person loses the turn, and the next person conducts the following Saturday. Example: James is due January 9 and it's a CO visit, so Les conducts January 16. Nobody is due on a fourth Saturday, so an event there skips nobody.
+- Kingdom Hall and "Other" no-conducting Saturdays pause the rotation: whoever was due conducts the next Saturday instead. Editors can switch any event between "skip" and "pause".
 - Assignment overrides change only the selected date. The underlying rotation continues unchanged.
 - **Vacation mode:** while someone is away, their turn is skipped and everyone after them moves up one Saturday. Turns outside the away dates aren't affected. Harlan is marked away December 5–31, 2026 (built into `DEFAULT_AWAY` in `src/schedule.js`).
+- Nobody can be switched onto a Saturday when they're away. Switch lists only offer trades where both brothers are available.
 - Each edit is documented automatically, for example: `Les switched with Harlan on October 31, 2026.`
 
 ## Features
@@ -22,6 +24,7 @@ A responsive shared calendar for the Saturday field service conducting rotation.
 - One-tap switch requests by text or email, with a copyable message
 - Calendar file (.ics) download for one person's upcoming dates
 - Built-in "How switching works" guide
+- Event Saturdays with a "⤼ … skipped" tag, plus a "📅 Event" request so anyone can report a convention, assembly or CO visit
 - Vacation mode: a "Who's away" list, "🏖 away" badges on affected dates, an "I'll be away" request, and an editor form with a preview of the dates that change
 - Editor switch flow that updates both dates at once, plus a dated rotation editor
 - Dark mode, print-friendly layout, and installable home-screen icon
@@ -42,13 +45,18 @@ A responsive shared calendar for the Saturday field service conducting rotation.
 
 Tap **🏖 I'll be away**, pick your first and last day, and send the message by text or email. Once an editor adds it, your turn in that window is skipped and the rotation moves up.
 
+**Convention, assembly or CO visit coming up?**
+
+Tap **Request a switch → 📅 Event**, pick the Saturday and the event, and send it. The message says who would be skipped and who conducts the next Saturday.
+
 **Editors (private `#edit=` link)**
 
 1. Select one of the two dates on the calendar.
 2. Choose **Switch with another date**, pick the other Saturday, and save. Both dates update together and one log entry is written.
 3. To restore either date, select it and choose **Use default rotation**.
 4. To mark someone away, select **+ Add away time** in **Who's away**, then pick the person and the first and last day. The preview lists every date that changes. Select **Remove** to undo it.
-5. To change the order going forward, use **Change rotation order**, choose the start Saturday and arrange the names. Earlier dates keep the old order.
+5. To tag a convention, assembly or CO visit, select the Saturday, choose **No conducting / special event** and pick the event. **Skip the person who was due** is on by default for these, and the preview shows every date that changes. Turn it off to pause the rotation instead.
+6. To change the order going forward, use **Change rotation order**, choose the start Saturday and arrange the names. Earlier dates keep the old order.
 
 ## Run locally
 
@@ -92,11 +100,11 @@ The app removes the editor token from the address bar after loading and keeps it
 
 ### Updating the Apps Script
 
-After changing `apps-script/Code.gs`, paste it into the Apps Script editor, then open **Deploy → Manage deployments → Edit (pencil) → Version: New version → Deploy**. Editing the existing deployment keeps the same `/exec` URL, so `src/config.js` does not need to change. The site detects whether the script supports batched switches and rotation edits; with an older script, switches are saved as two separate edits and the rotation and away editors are disabled.
+After changing `apps-script/Code.gs`, paste it into the Apps Script editor, then open **Deploy → Manage deployments → Edit (pencil) → Version: New version → Deploy**. Editing the existing deployment keeps the same `/exec` URL, so `src/config.js` does not need to change. The site detects whether the script supports batched switches and rotation edits; with an older script, switches are saved as two separate edits, the rotation and away editors are disabled, and events can only pause the rotation.
 
 ## Data model and security
 
-The Apps Script web app stores schedule exceptions in a `Schedule Overrides` tab, dated rotation orders in a `Rotations` tab, away periods in an `Away` tab, and an append-only audit trail in a `Change Log` tab. The site shows the 20 most recent log entries. Public visitors read the effective schedule and recent changes through JSONP, avoiding Apps Script's cross-origin redirect limitations. Editor writes use a no-CORS post and are confirmed by re-reading both the override and its change-log entry before the UI reports success. Changes require the private editor token, and Apps Script validates:
+The Apps Script web app stores schedule exceptions in a `Schedule Overrides` tab (its `SkipPerson` column marks events that skip the person due; the column is added automatically to older sheets), dated rotation orders in a `Rotations` tab, away periods in an `Away` tab, and an append-only audit trail in a `Change Log` tab. The site shows the 20 most recent log entries. Public visitors read the effective schedule and recent changes through JSONP, avoiding Apps Script's cross-origin redirect limitations. Editor writes use a no-CORS post and are confirmed by re-reading both the override and its change-log entry before the UI reports success. Changes require the private editor token, and Apps Script validates:
 
 - Saturday-only dates
 - Known participant names

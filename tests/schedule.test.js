@@ -12,6 +12,7 @@ import {
   isSwitched,
   mergeAway,
   mergeRotations,
+  swapConflict,
   getNextAssignment,
   getScheduleEntry,
   getSaturdaysInMonth,
@@ -256,4 +257,52 @@ test("builds all-day calendar events", () => {
   });
   assert.match(ics, /DTSTART;VALUE=DATE:20261219\r\nDTEND;VALUE=DATE:20261220/);
   assert.match(ics, /SUMMARY:Conducting — FSG #1 & #2: James/);
+});
+
+// Live data: Harlan is away through December 2026, so James is due Jan 9 and Les Jan 16.
+const live = mergeAway(DEFAULT_AWAY);
+
+test("a CO visit on someone's Saturday skips them and the rotation continues", () => {
+  const overrides = [{ date: "2027-01-09", kind: "skip", reason: "co_visit", skipPerson: true, note: "" }];
+  const event = getScheduleEntry("2027-01-09", overrides, DEFAULT_ROTATIONS, live);
+  assert.equal(event.kind, "skip");
+  assert.equal(event.skippedPerson, "James");
+  assert.equal(getScheduleEntry("2027-01-02", overrides, DEFAULT_ROTATIONS, live).person, "Isaac");
+  assert.equal(getScheduleEntry("2027-01-16", overrides, DEFAULT_ROTATIONS, live).person, "Les");
+  assert.equal(getScheduleEntry("2027-01-30", overrides, DEFAULT_ROTATIONS, live).person, "Harlan");
+  assert.equal(getScheduleEntry("2027-02-06", overrides, DEFAULT_ROTATIONS, live).person, "JP");
+
+  // Restoring the default brings the original order back.
+  assert.equal(getScheduleEntry("2027-01-09", [], DEFAULT_ROTATIONS, live).person, "James");
+  assert.equal(getScheduleEntry("2027-01-30", [], DEFAULT_ROTATIONS, live).person, "Harlan");
+});
+
+test("events without the skip flag still pause the rotation", () => {
+  const overrides = [{ date: "2027-01-09", kind: "skip", reason: "co_visit", note: "" }];
+  assert.equal(getScheduleEntry("2027-01-09", overrides, DEFAULT_ROTATIONS, live).skippedPerson, null);
+  assert.equal(getScheduleEntry("2027-01-16", overrides, DEFAULT_ROTATIONS, live).person, "James");
+  assert.equal(getScheduleEntry("2027-01-30", overrides, DEFAULT_ROTATIONS, live).person, "Les");
+});
+
+test("a skip-person event on a fourth Saturday skips nobody", () => {
+  const overrides = [{ date: "2027-01-23", kind: "skip", reason: "assembly", skipPerson: true, note: "" }];
+  assert.equal(getScheduleEntry("2027-01-23", overrides, DEFAULT_ROTATIONS, live).skippedPerson, null);
+  assert.equal(getScheduleEntry("2027-01-30", overrides, DEFAULT_ROTATIONS, live).person, "Harlan");
+});
+
+test("a skip-person event skips the first available person when the due person is away", () => {
+  const away = [...live, { person: "James", start: "2027-01-09", end: "2027-01-09" }];
+  const overrides = [{ date: "2027-01-09", kind: "skip", reason: "convention", skipPerson: true, note: "" }];
+  assert.equal(getScheduleEntry("2027-01-09", overrides, DEFAULT_ROTATIONS, away).skippedPerson, "Les");
+  assert.equal(getScheduleEntry("2027-01-16", overrides, DEFAULT_ROTATIONS, away).person, "Harlan");
+});
+
+test("a switch is rejected when either person is away on the date they'd take", () => {
+  const away = [...live, { person: "Les", start: "2027-01-09", end: "2027-01-09" }];
+  // Jan 9 James, Jan 16 Les: Les would take Jan 9 while away.
+  assert.throws(() => buildSwap("2027-01-09", "2027-01-16", [], DEFAULT_ROTATIONS, (d) => d, away), /Les is away on 2027-01-09/);
+  assert.throws(() => buildSwap("2027-01-16", "2027-01-09", [], DEFAULT_ROTATIONS, (d) => d, away), /Les is away on 2027-01-09/);
+  const jan9 = getScheduleEntry("2027-01-09", [], DEFAULT_ROTATIONS, away);
+  const jan30 = getScheduleEntry("2027-01-30", [], DEFAULT_ROTATIONS, away);
+  assert.equal(swapConflict(jan9, jan30, away), "");
 });
