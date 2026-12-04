@@ -29,7 +29,9 @@ A responsive shared calendar for the Saturday field service conducting rotation.
 - Editor switch flow that updates both dates at once, plus a dated rotation editor
 - Dark mode, print-friendly layout, and installable home-screen icon
 - Shared schedule exceptions backed by a Google Sheet
-- Automatic, permanent change log with a public Recent Changes view
+- Automatic, permanent change log with a Recent changes sidebar (left column on wide screens, below the schedule on phones), relative times, and a "via group code" tag
+- Link previews: Open Graph tags and a preview image so texted links show a card
+- Refreshes automatically when you return to an open tab, plus a skip-to-schedule link and a no-JavaScript notice
 - Public read-only page and separate private editor link
 - No framework or frontend build step
 

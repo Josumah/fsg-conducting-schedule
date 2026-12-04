@@ -151,6 +151,64 @@ h2 {
   padding-block: 34px 24px;
 }
 
+.layout:focus {
+  outline: none;
+}
+
+.main-column {
+  display: grid;
+  gap: 22px;
+  min-width: 0;
+}
+
+.skip-link {
+  position: absolute;
+  top: -60px;
+  left: 16px;
+  z-index: 10;
+  border-radius: 0 0 12px 12px;
+  padding: 10px 16px;
+  color: white;
+  background: var(--ink);
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.skip-link:focus {
+  top: 0;
+}
+
+.noscript {
+  margin: 0;
+  padding: 14px 20px;
+  color: white;
+  background: #8a2f22;
+  font-weight: 700;
+  text-align: center;
+}
+
+.changes-toggle {
+  margin-top: 10px;
+}
+
+.last-updated {
+  margin: 12px 0 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.change-item .change-via {
+  display: inline-block;
+  margin-left: 8px;
+  border-radius: 999px;
+  padding: 1px 8px;
+  color: var(--accent-text);
+  background: rgba(23, 79, 59, 0.1);
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+
 .next-card,
 .calendar-card,
 .legend-card,
@@ -218,7 +276,7 @@ h2 {
 }
 
 .change-item time {
-  display: block;
+  display: inline-block;
   margin-top: 4px;
 }
 
@@ -1070,6 +1128,52 @@ textarea {
   padding-left: 18px;
 }
 
+/* ---------- Wide screens: history sidebar on the left ---------- */
+
+@media (min-width: 1100px) {
+  .header-inner {
+    width: min(1380px, calc(100% - 48px));
+  }
+
+  .layout {
+    width: min(1380px, calc(100% - 48px));
+    grid-template-columns: 330px minmax(0, 1fr);
+    align-items: start;
+    gap: 26px;
+  }
+
+  .sidebar {
+    position: sticky;
+    top: 20px;
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .main-column {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .sidebar .changes-card {
+    padding: 22px;
+  }
+
+  .sidebar .changes-heading {
+    display: block;
+  }
+
+  .sidebar .changes-heading > p {
+    margin-top: 6px;
+  }
+
+  .sidebar .changes-list {
+    max-height: calc(100vh - 230px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-right: 4px;
+  }
+}
+
 /* ---------- Wide screens: Saturday cards ---------- */
 
 @media (min-width: 900px) {
@@ -1197,6 +1301,8 @@ textarea {
   .status,
   .next-mark,
   .howto-card,
+  .sidebar,
+  .skip-link,
   .away-remove,
   #open-away-editor,
   .changes-card,

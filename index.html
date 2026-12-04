@@ -8,6 +8,18 @@
       content="Shared Saturday field service conducting schedule for FSG #1 and #2."
     />
     <meta name="theme-color" content="#174f3b" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="FSG Conducting Schedule" />
+    <meta property="og:title" content="FSG #1 &amp; #2 Conducting Schedule" />
+    <meta
+      property="og:description"
+      content="Who's conducting each Saturday, plus switches, away time, and CO visits, assemblies and conventions."
+    />
+    <meta property="og:url" content="https://josumah.github.io/fsg-conducting-schedule/" />
+    <meta property="og:image" content="https://josumah.github.io/fsg-conducting-schedule/icons/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="FSG Schedule" />
     <title>FSG #1 &amp; #2 Conducting Schedule</title>
@@ -17,6 +29,10 @@
     <link rel="stylesheet" href="./styles.css?v=5" />
   </head>
   <body>
+    <a class="skip-link" href="#main">Skip to schedule</a>
+    <noscript>
+      <p class="noscript">This schedule needs JavaScript turned on to show the dates.</p>
+    </noscript>
     <header class="site-header">
       <div class="header-inner">
         <div>
@@ -36,7 +52,8 @@
       </div>
     </header>
 
-    <main class="layout">
+    <main id="main" class="layout" tabindex="-1">
+      <div class="main-column">
       <section class="next-card" aria-labelledby="next-heading">
         <div>
           <p id="next-eyebrow" class="eyebrow">Up next</p>
@@ -167,16 +184,22 @@
         <ul id="legend" class="legend" aria-label="Calendar color legend"></ul>
       </section>
 
-      <section class="changes-card" aria-labelledby="changes-heading">
-        <div class="changes-heading">
-          <div>
-            <p class="eyebrow">Schedule history</p>
-            <h2 id="changes-heading">Recent changes</h2>
+      </div>
+
+      <aside class="sidebar" aria-labelledby="changes-heading">
+        <section class="changes-card">
+          <div class="changes-heading">
+            <div>
+              <p class="eyebrow">Schedule history</p>
+              <h2 id="changes-heading">Recent changes</h2>
+            </div>
+            <p>Every edit is saved here automatically.</p>
           </div>
-          <p>Saved automatically when the shared schedule is edited.</p>
-        </div>
-        <ol id="changes-list" class="changes-list"></ol>
-      </section>
+          <ol id="changes-list" class="changes-list" aria-live="polite"></ol>
+          <button id="changes-toggle" class="text-button changes-toggle" type="button" hidden></button>
+          <p id="last-updated" class="last-updated"></p>
+        </section>
+      </aside>
     </main>
 
     <dialog id="edit-dialog">

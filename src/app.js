@@ -42,6 +42,8 @@ const elements = {
   status: $("#status"),
   editorBadge: $("#editor-badge"),
   groupHelp: $("#group-help"),
+  changesToggle: $("#changes-toggle"),
+  lastUpdated: $("#last-updated"),
   openUnlock: $("#open-unlock"),
   unlockDialog: $("#unlock-dialog"),
   unlockForm: $("#unlock-form"),
@@ -271,6 +273,7 @@ async function loadOverrides() {
   away = mergeAway(DEFAULT_AWAY, Array.isArray(result.away) ? result.away : []);
   capabilities = Array.isArray(result.capabilities) ? result.capabilities : [];
   recentChanges = Array.isArray(result.changes) ? result.changes : [];
+  lastLoadedAt = Date.now();
   setStatus(
     overrides.length
       ? `Shared schedule loaded with ${overrides.length} update${overrides.length === 1 ? "" : "s"}.`
@@ -464,9 +467,35 @@ function renderAway() {
   }
 }
 
+const CHANGES_PREVIEW = 6;
+let showAllChanges = false;
+let lastLoadedAt = 0;
+const relativeFormatter = new Intl.RelativeTimeFormat("en-US", { numeric: "auto" });
+
+function relativeTime(date) {
+  const seconds = Math.round((date.getTime() - Date.now()) / 1000);
+  const steps = [
+    ["year", 31536000], ["month", 2592000], ["week", 604800],
+    ["day", 86400], ["hour", 3600], ["minute", 60],
+  ];
+  for (const [unit, size] of steps) {
+    if (Math.abs(seconds) >= size) return relativeFormatter.format(Math.round(seconds / size), unit);
+  }
+  return "just now";
+}
+
+function renderLastUpdated() {
+  elements.lastUpdated.textContent = lastLoadedAt
+    ? `Checked for updates ${relativeTime(new Date(lastLoadedAt))}.`
+    : "";
+}
+
 function renderRecentChanges() {
   elements.changesList.replaceChildren();
   const changes = dedupeChanges(recentChanges);
+  elements.changesToggle.hidden = changes.length <= CHANGES_PREVIEW;
+  elements.changesToggle.textContent = showAllChanges ? "Show fewer" : `Show all ${changes.length}`;
+  renderLastUpdated();
   if (!changes.length) {
     const empty = document.createElement("li");
     empty.className = "changes-empty";
@@ -475,17 +504,21 @@ function renderRecentChanges() {
     return;
   }
 
-  for (const change of changes) {
+  for (const change of showAllChanges ? changes : changes.slice(0, CHANGES_PREVIEW)) {
     const item = document.createElement("li");
     item.className = "change-item";
     const timestamp = new Date(change.timestamp);
-    const timeLabel = Number.isNaN(timestamp.getTime())
-      ? change.timestamp
-      : timestamp.toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+    const valid = !Number.isNaN(timestamp.getTime());
+    const fullLabel = valid
+      ? timestamp.toLocaleString([], { dateStyle: "medium", timeStyle: "short" })
+      : change.timestamp;
+    const via = String(change.action || "").includes("group link")
+      ? '<span class="change-via">via group code</span>'
+      : "";
     item.innerHTML = `
       <p>${escapeHtml(change.description)}</p>
       ${change.explanation ? `<span>${escapeHtml(change.explanation)}</span>` : ""}
-      <time datetime="${escapeHtml(change.timestamp)}">${escapeHtml(timeLabel)}</time>
+      <time datetime="${escapeHtml(change.timestamp)}" title="${escapeHtml(fullLabel)}">${escapeHtml(valid ? relativeTime(timestamp) : fullLabel)}</time>${via}
     `;
     elements.changesList.append(item);
   }
@@ -1263,6 +1296,21 @@ async function init() {
   elements.openUnlock.addEventListener("click", openUnlock);
   elements.unlockForm.addEventListener("submit", submitUnlock);
   elements.lockDevice.addEventListener("click", lockDevice);
+  elements.changesToggle.addEventListener("click", () => {
+    showAllChanges = !showAllChanges;
+    renderRecentChanges();
+  });
+  // Pick up edits made by others when someone returns to an open tab.
+  document.addEventListener("visibilitychange", async () => {
+    if (document.visibilityState !== "visible" || Date.now() - lastLoadedAt < 60000) return;
+    if (document.querySelector("dialog[open]")) return;
+    try {
+      await loadOverrides();
+      renderAll();
+    } catch {
+      renderLastUpdated();
+    }
+  });
 
   renderHeader();
   fillSelect(elements.editPerson, PARTICIPANTS.map((p) => ({ value: p, label: p })));
