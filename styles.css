@@ -510,6 +510,7 @@ fieldset label {
 select,
 textarea,
 input[type="text"],
+input[type="date"],
 input:not([type]) {
   width: 100%;
   min-height: 44px;
@@ -756,6 +757,7 @@ div.saturday-details {
 /* ---------- Upcoming + how-to ---------- */
 
 .upcoming-card,
+.away-card,
 .howto-card {
   border: 1px solid var(--border);
   border-radius: 22px;
@@ -933,6 +935,129 @@ textarea {
   opacity: 0.35;
 }
 
+/* ---------- Vacation mode ---------- */
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.away-list {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0 14px;
+  padding: 0;
+  list-style: none;
+}
+
+.away-item {
+  display: grid;
+  grid-template-columns: minmax(90px, 140px) 1fr auto;
+  align-items: center;
+  gap: 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 10px 12px;
+}
+
+.away-item.is-mine {
+  background: var(--mine);
+}
+
+.away-range {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+
+.away-range .note {
+  flex-basis: 100%;
+}
+
+.away-empty {
+  color: var(--muted);
+}
+
+.away-now,
+.away-badge {
+  display: inline-block;
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-size: 0.74rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.away-now {
+  color: white;
+  background: #2f7a8c;
+}
+
+.away-badge {
+  border: 1px solid #6fb3c2;
+  color: #1f5e6c;
+  background: rgba(111, 179, 194, 0.14);
+}
+
+.away-remove {
+  padding-inline: 10px;
+}
+
+.segmented {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 4px;
+  margin: 0;
+}
+
+.segmented label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  border-radius: 999px;
+  padding: 9px 10px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.segmented input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.segmented label:has(input:checked) {
+  color: white;
+  background: var(--forest);
+}
+
+.segmented label:has(input:focus-visible) {
+  outline: 3px solid var(--gold);
+}
+
+.field-group {
+  display: grid;
+  gap: 16px;
+}
+
+.date-pair {
+  grid-template-columns: 1fr 1fr;
+}
+
+.away-preview ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
 /* ---------- Wide screens: Saturday cards ---------- */
 
 @media (min-width: 900px) {
@@ -971,8 +1096,18 @@ textarea {
   }
 
   .upcoming-card,
+  .away-card,
   .howto-card {
     padding: 22px;
+  }
+
+  .away-item {
+    grid-template-columns: 1fr auto;
+  }
+
+  .away-range {
+    grid-column: 1 / -1;
+    grid-row: 2;
   }
 
   .upcoming-item {
@@ -1018,6 +1153,10 @@ textarea {
     color: #f0c97d;
   }
 
+  .away-badge {
+    color: #a9dde8;
+  }
+
   .button-danger {
     color: #ffb4a9;
     background: #3b1d1a;
@@ -1046,6 +1185,8 @@ textarea {
   .status,
   .next-mark,
   .howto-card,
+  .away-remove,
+  #open-away-editor,
   .changes-card,
   .month-changes,
   #open-rotation,

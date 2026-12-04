@@ -49,6 +49,7 @@
 
       <div class="action-bar">
         <button id="open-request" class="button button-primary" type="button">⇄ Request a switch</button>
+        <button id="open-away-request" class="button button-secondary" type="button">🏖 I'll be away</button>
         <button id="download-ics" class="button button-secondary" type="button" hidden>
           📅 Add my dates to calendar
         </button>
@@ -82,6 +83,21 @@
         <ol id="upcoming-list" class="upcoming-list"></ol>
       </section>
 
+      <section id="away" class="away-card" aria-labelledby="away-heading">
+        <div class="card-heading">
+          <p class="eyebrow">Vacation mode</p>
+          <h2 id="away-heading">Who's away</h2>
+        </div>
+        <ul id="away-list" class="away-list"></ul>
+        <p class="howto-note">
+          While someone is away, their turn is skipped and everyone after them moves up one Saturday.
+          Turns that fall outside the away dates aren't affected.
+        </p>
+        <button id="open-away-editor" class="button button-secondary" type="button" hidden>
+          + Add away time
+        </button>
+      </section>
+
       <section id="how-to-switch" class="howto-card" aria-labelledby="howto-heading">
         <div class="card-heading">
           <p class="eyebrow">Need to trade a Saturday?</p>
@@ -103,13 +119,15 @@
         </ol>
         <p class="howto-note">
           A switch trades only those two Saturdays. Everyone keeps their place in the regular rotation.
-          If you can't make a date and no one can trade, say so in your request.
+          If you can't make a date and no one can trade, tap <strong>“I'll be away”</strong> instead and
+          send your dates. Your turn is skipped and the rotation moves up.
         </p>
         <details id="editor-help" class="editor-help" hidden>
           <summary>Editor instructions</summary>
           <ul>
             <li><strong>Switch two dates:</strong> tap a Saturday → “Switch with another date” → pick the other date → Save. Both dates update in one change.</li>
             <li><strong>One-off change:</strong> tap a Saturday → choose a person or a no-conducting reason → Save. “Restore default” undoes it.</li>
+            <li><strong>Vacation:</strong> use “Add away time” in Who's away, then pick the person and the first and last day. Any turn in that window is skipped and everyone after moves up. Remove the entry to undo it.</li>
             <li><strong>Permanent order change:</strong> use “Change rotation order” below the calendar and pick the first Saturday it applies to. Earlier dates stay the same.</li>
           </ul>
         </details>
@@ -210,28 +228,45 @@
       <form id="request-form" class="dialog-form" method="dialog">
         <div class="dialog-heading">
           <div>
-            <p class="eyebrow">Request a switch</p>
-            <h2>Trade a Saturday</h2>
+            <p class="eyebrow">Send a request</p>
+            <h2 id="req-title">Trade a Saturday</h2>
           </div>
           <button class="icon-button close-button" value="cancel" formnovalidate aria-label="Close request">×</button>
         </div>
 
+        <fieldset class="segmented">
+          <legend class="visually-hidden">Request type</legend>
+          <label><input type="radio" name="reqmode" value="trade" checked /> ⇄ Trade a date</label>
+          <label><input type="radio" name="reqmode" value="away" /> 🏖 I'll be away</label>
+        </fieldset>
         <label>
           Your name
           <select id="req-me"></select>
         </label>
-        <label>
-          Your date
-          <select id="req-my-date"></select>
-        </label>
-        <label>
-          Trade with
-          <select id="req-their-date"></select>
-        </label>
-        <label class="checkbox">
-          <input id="req-agreed" type="checkbox" checked />
-          We've already agreed to this switch
-        </label>
+        <div id="req-trade-fields" class="field-group">
+          <label>
+            Your date
+            <select id="req-my-date"></select>
+          </label>
+          <label>
+            Trade with
+            <select id="req-their-date"></select>
+          </label>
+          <label class="checkbox">
+            <input id="req-agreed" type="checkbox" checked />
+            We've already agreed to this switch
+          </label>
+        </div>
+        <div id="req-away-fields" class="field-group date-pair" hidden>
+          <label>
+            First day away
+            <input id="req-away-start" type="date" />
+          </label>
+          <label>
+            Last day away
+            <input id="req-away-end" type="date" />
+          </label>
+        </div>
         <label>
           Message preview
           <textarea id="req-message" rows="5" readonly></textarea>
@@ -242,6 +277,45 @@
           <a id="req-sms" class="button button-primary" href="#">💬 Send as text</a>
           <a id="req-email" class="button button-secondary" href="#">✉️ Send as email</a>
           <button id="req-copy" class="button button-ghost" type="button">Copy message</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="away-dialog">
+      <form id="away-form" class="dialog-form" method="dialog">
+        <div class="dialog-heading">
+          <div>
+            <p class="eyebrow">Editor · Vacation mode</p>
+            <h2>Add away time</h2>
+          </div>
+          <button class="icon-button close-button" value="cancel" formnovalidate aria-label="Close away editor">×</button>
+        </div>
+        <label>
+          Who's away
+          <select id="away-person"></select>
+        </label>
+        <div class="field-group date-pair">
+          <label>
+            First day
+            <input id="away-start" type="date" required />
+          </label>
+          <label>
+            Last day
+            <input id="away-end" type="date" required />
+          </label>
+        </div>
+        <label>
+          Note <span class="optional">(optional)</span>
+          <input id="away-note" maxlength="160" placeholder="e.g. Traveling for the holidays" />
+        </label>
+        <div id="away-preview" class="away-preview" aria-live="polite"></div>
+        <p id="away-warning" class="status warning" hidden>
+          Update the Apps Script to the latest version before adding away time here.
+        </p>
+        <p id="away-error" class="form-error" role="alert"></p>
+        <div class="dialog-actions">
+          <span></span>
+          <button id="away-save" class="button button-primary" type="submit">Save away time</button>
         </div>
       </form>
     </dialog>

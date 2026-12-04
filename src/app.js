@@ -1,5 +1,6 @@
 import { REQUEST_CONTACT, SCHEDULE_API_URL, SITE_URL } from "./config.js?v=5";
 import {
+  DEFAULT_AWAY,
   DEFAULT_ROTATIONS,
   PARTICIPANTS,
   addDays,
@@ -7,6 +8,7 @@ import {
   buildSwap,
   dedupeChanges,
   describeScheduleChange,
+  getActiveAway,
   getNextAssignment,
   getRotationFor,
   getSaturdaysInMonth,
@@ -14,6 +16,7 @@ import {
   getUpcomingAssignments,
   isSwitched,
   isValidRotationOrder,
+  mergeAway,
   mergeRotations,
   nextSaturdayKey,
   parseDate,
@@ -73,6 +76,23 @@ const elements = {
   rotWarning: $("#rot-warning"),
   rotError: $("#rot-error"),
   rotSave: $("#rot-save"),
+  reqTitle: $("#req-title"),
+  reqTradeFields: $("#req-trade-fields"),
+  reqAwayFields: $("#req-away-fields"),
+  reqAwayStart: $("#req-away-start"),
+  reqAwayEnd: $("#req-away-end"),
+  awayList: $("#away-list"),
+  openAwayEditor: $("#open-away-editor"),
+  awayDialog: $("#away-dialog"),
+  awayForm: $("#away-form"),
+  awayPerson: $("#away-person"),
+  awayStart: $("#away-start"),
+  awayEnd: $("#away-end"),
+  awayNote: $("#away-note"),
+  awayPreview: $("#away-preview"),
+  awayWarning: $("#away-warning"),
+  awayError: $("#away-error"),
+  awaySave: $("#away-save"),
 };
 
 const utc = { timeZone: "UTC" };
@@ -91,16 +111,18 @@ let visibleMonth = new Date();
 visibleMonth = new Date(Date.UTC(visibleMonth.getFullYear(), visibleMonth.getMonth(), 1));
 let overrides = [];
 let rotations = DEFAULT_ROTATIONS;
+let away = mergeAway(DEFAULT_AWAY);
 let capabilities = [];
 let recentChanges = [];
 let editorToken = "";
 let me = localStorage.getItem(ME_KEY) || "";
 if (!PARTICIPANTS.includes(me)) me = "";
 
-const entryFor = (dateKey, list = overrides) => getScheduleEntry(dateKey, list, rotations);
+const entryFor = (dateKey, list = overrides, awayList = away) => getScheduleEntry(dateKey, list, rotations, awayList);
 const longLabel = (dateKey) => longDateFormatter.format(parseDate(dateKey));
 const logLabel = (dateKey) => longLabel(dateKey).replace(/^Saturday, /, "");
 const mediumLabel = (dateKey) => mediumDateFormatter.format(parseDate(dateKey));
+const isBuiltInAway = (item) => item.id.startsWith("default-");
 const slug = (person) => person.toLowerCase().replaceAll(" ", "-");
 
 function todayKey() {
@@ -210,6 +232,7 @@ async function loadOverrides() {
     updatedAt: item.updatedAt,
   }));
   rotations = mergeRotations(DEFAULT_ROTATIONS, Array.isArray(result.rotations) ? result.rotations : []);
+  away = mergeAway(DEFAULT_AWAY, Array.isArray(result.away) ? result.away : []);
   capabilities = Array.isArray(result.capabilities) ? result.capabilities : [];
   recentChanges = Array.isArray(result.changes) ? result.changes : [];
   setStatus(
@@ -230,10 +253,17 @@ function entryMarkup(entry) {
     ? `<span class="swap-badge" title="Switched date">⇄ was ${escapeHtml(entry.calculatedPerson)}</span>`
     : "";
   const mine = me && entry.person === me ? '<span class="you-tag">You</span>' : "";
+  const awayBadge = awayBadgeMarkup(entry);
   const showNote = entry.note && !entry.note.startsWith("Switch:");
   const note = showNote ? `<span class="note">${escapeHtml(entry.note)}</span>` : "";
   return `<span class="assignment person-${slug(entry.person)}">${escapeHtml(entry.person)}</span>
-    <span class="entry-meta">${mine}${switched}${note}</span>`;
+    <span class="entry-meta">${mine}${switched}${awayBadge}${note}</span>`;
+}
+
+function awayBadgeMarkup(entry) {
+  if (!entry.awaySkipped?.length) return "";
+  const names = listFormatter.format(entry.awaySkipped);
+  return `<span class="away-badge" title="${escapeHtml(names)} away — turn skipped">🏖 ${escapeHtml(names)} away</span>`;
 }
 
 function renderHeader() {
@@ -249,7 +279,9 @@ function renderLegend() {
     }),
   );
   const current = getRotationFor(nextSaturdayKey(todayKey()), rotations);
-  elements.legendHeading.textContent = current.order.join(" → ");
+  const nextUp = getNextAssignment(todayKey(), overrides, rotations, away).calculatedPerson;
+  const shift = Math.max(0, current.order.indexOf(nextUp));
+  elements.legendHeading.textContent = [...current.order.slice(shift), ...current.order.slice(0, shift)].join(" → ");
   const future = rotations.find((rotation) => rotation.start > nextSaturdayKey(todayKey()));
   elements.rotationUpcoming.hidden = !future;
   if (future) {
@@ -259,11 +291,11 @@ function renderLegend() {
 
 function renderNext() {
   const today = todayKey();
-  const groupNext = getNextAssignment(today, overrides, rotations);
+  const groupNext = getNextAssignment(today, overrides, rotations, away);
   let target = groupNext;
 
   if (me) {
-    const [mine] = getUpcomingAssignments(today, overrides, rotations, { person: me, limit: 1 });
+    const [mine] = getUpcomingAssignments(today, overrides, rotations, { away, person: me, limit: 1 });
     elements.nextEyebrow.textContent = "Your next turn";
     if (mine) {
       target = mine;
@@ -290,7 +322,7 @@ function renderCalendar() {
   const year = visibleMonth.getUTCFullYear();
   const month = visibleMonth.getUTCMonth();
   const today = todayKey();
-  const nextKey = getNextAssignment(today, overrides, rotations).date;
+  const nextKey = getNextAssignment(today, overrides, rotations, away).date;
   const canEdit = Boolean(editorToken);
   elements.monthHeading.textContent = monthFormatter.format(visibleMonth);
   elements.calendarGrid.replaceChildren();
@@ -298,7 +330,7 @@ function renderCalendar() {
 
   for (const dateKey of getSaturdaysInMonth(year, month)) {
     const entry = entryFor(dateKey);
-    if (entry.source === "override") monthOverrides.push(entry);
+    if (entry.source === "override" || entry.awaySkipped?.length) monthOverrides.push(entry);
     const date = parseDate(dateKey);
     const item = document.createElement("li");
     item.className = "saturday-item";
@@ -330,7 +362,9 @@ function renderCalendar() {
         ? `No conducting — ${entry.label}`
         : isSwitched(entry)
           ? `${entry.person} (switched with ${entry.calculatedPerson})`
-          : entry.person;
+          : entry.awaySkipped?.length
+            ? `${entry.person} (${listFormatter.format(entry.awaySkipped)} away)`
+            : entry.person;
       return `<li><strong>${escapeHtml(mediumLabel(entry.date))}</strong> · ${escapeHtml(what)}</li>`;
     });
     elements.monthChanges.innerHTML = `<p class="eyebrow">Changes this month</p><ul>${items.join("")}</ul>`;
@@ -338,7 +372,7 @@ function renderCalendar() {
 }
 
 function renderUpcoming() {
-  const entries = getUpcomingAssignments(todayKey(), overrides, rotations, { limit: 8 });
+  const entries = getUpcomingAssignments(todayKey(), overrides, rotations, { away, limit: 8 });
   elements.upcomingList.replaceChildren(
     ...entries.map((entry) => {
       const item = document.createElement("li");
@@ -347,11 +381,48 @@ function renderUpcoming() {
       item.innerHTML = `
         <span class="upcoming-date">${escapeHtml(mediumLabel(entry.date))}</span>
         <span class="assignment person-${slug(entry.person)}">${escapeHtml(entry.person)}</span>
-        <span class="upcoming-meta">${isSwitched(entry) ? '<span class="swap-badge">⇄ switched</span>' : ""}${escapeHtml(countdownLabel(entry.date))}</span>
+        <span class="upcoming-meta">${isSwitched(entry) ? '<span class="swap-badge">⇄ switched</span>' : ""}${awayBadgeMarkup(entry)}${escapeHtml(countdownLabel(entry.date))}</span>
       `;
       return item;
     }),
   );
+}
+
+function awayRangeLabel(item) {
+  return item.start === item.end ? mediumLabel(item.start) : `${mediumLabel(item.start)} – ${mediumLabel(item.end)}`;
+}
+
+function renderAway() {
+  const active = getActiveAway(todayKey(), away);
+  elements.awayList.replaceChildren();
+  if (!active.length) {
+    const empty = document.createElement("li");
+    empty.className = "away-empty";
+    empty.textContent = "Everyone is available.";
+    elements.awayList.append(empty);
+    return;
+  }
+  for (const item of active) {
+    const row = document.createElement("li");
+    row.className = "away-item";
+    row.classList.toggle("is-mine", Boolean(me) && item.person === me);
+    const now = item.start <= todayKey() ? '<span class="away-now">Away now</span>' : "";
+    row.innerHTML = `
+      <span class="assignment person-${slug(item.person)}">${escapeHtml(item.person)}</span>
+      <span class="away-range"><strong>${escapeHtml(awayRangeLabel(item))}</strong>${now}
+        ${item.note ? `<span class="note">${escapeHtml(item.note)}</span>` : ""}</span>
+    `;
+    if (editorToken && !isBuiltInAway(item)) {
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "button button-ghost away-remove";
+      remove.textContent = "Remove";
+      remove.setAttribute("aria-label", `Remove ${item.person}'s away time`);
+      remove.addEventListener("click", () => removeAway(item, remove));
+      row.append(remove);
+    }
+    elements.awayList.append(row);
+  }
 }
 
 function renderRecentChanges() {
@@ -386,6 +457,7 @@ function renderAll() {
   renderNext();
   renderCalendar();
   renderUpcoming();
+  renderAway();
   renderRecentChanges();
   elements.downloadIcs.hidden = !me;
 }
@@ -451,7 +523,7 @@ async function withBusy(button, task) {
 function switchOptions(dateKey) {
   const entry = entryFor(dateKey);
   const start = dateKey < todayKey() ? dateKey : todayKey();
-  return getUpcomingAssignments(addDays(start, -1), overrides, rotations, { limit: 30 })
+  return getUpcomingAssignments(addDays(start, -1), overrides, rotations, { away, limit: 30 })
     .filter((other) => other.date !== dateKey && other.person !== entry.person)
     .map((other) => ({ value: other.date, label: `${mediumLabel(other.date)} — ${other.person}` }));
 }
@@ -488,7 +560,7 @@ function updateEditorFields() {
 }
 
 async function saveSwitch(dateKey, otherDate, note) {
-  const swap = buildSwap(dateKey, otherDate, overrides, rotations, logLabel);
+  const swap = buildSwap(dateKey, otherDate, overrides, rotations, logLabel, away);
   if (capabilities.includes("batch")) {
     const changeId = crypto.randomUUID();
     await postToBackend({
@@ -588,16 +660,68 @@ async function handleReset() {
 
 // ---------- Request a switch ----------
 
-function openRequest() {
+function requestMode() {
+  return elements.requestDialog.querySelector('input[name="reqmode"]:checked').value;
+}
+
+function openRequest(mode = "trade") {
   elements.reqError.textContent = "";
+  elements.requestDialog.querySelector(`input[name="reqmode"][value="${mode}"]`).checked = true;
   fillSelect(elements.reqMe, PARTICIPANTS.map((p) => ({ value: p, label: p })), me || PARTICIPANTS[0]);
+  const today = todayKey();
+  for (const input of [elements.reqAwayStart, elements.reqAwayEnd]) input.min = today;
+  if (!elements.reqAwayStart.value || elements.reqAwayStart.value < today) elements.reqAwayStart.value = today;
+  if (!elements.reqAwayEnd.value || elements.reqAwayEnd.value < elements.reqAwayStart.value) {
+    elements.reqAwayEnd.value = addDays(elements.reqAwayStart.value, 7);
+  }
   refreshRequestDates();
   elements.requestDialog.showModal();
 }
 
+function updateRequestMode() {
+  const isAway = requestMode() === "away";
+  elements.reqTradeFields.hidden = isAway;
+  elements.reqAwayFields.hidden = !isAway;
+  elements.reqTitle.textContent = isAway ? "Let the group know you'll be away" : "Trade a Saturday";
+}
+
+function setRequestLinks(message, subject) {
+  elements.reqMessage.value = message;
+  const encoded = encodeURIComponent(message);
+  elements.reqSms.href = `sms:${REQUEST_CONTACT.sms}?&body=${encoded}`;
+  elements.reqEmail.href = `mailto:${REQUEST_CONTACT.email}?subject=${encodeURIComponent(subject)}&body=${encoded}`;
+}
+
+function updateAwayRequestMessage() {
+  const requester = elements.reqMe.value;
+  const start = elements.reqAwayStart.value;
+  const end = elements.reqAwayEnd.value;
+  if (!start || !end || start > end) {
+    elements.reqError.textContent = "Pick a first and last day, with the last day on or after the first.";
+    elements.reqMessage.value = "";
+    return;
+  }
+  elements.reqError.textContent = "";
+  const turns = getUpcomingAssignments(addDays(start, -1), overrides, rotations, {
+    away: away.filter((item) => item.person !== requester),
+    person: requester,
+    limit: 10,
+    maxWeeks: 60,
+  }).filter((entry) => entry.date <= end);
+  const range = start === end ? longLabel(start) : `${longLabel(start)} through ${longLabel(end)}`;
+  const impact = turns.length
+    ? `That covers my turn on ${listFormatter.format(turns.map((entry) => longLabel(entry.date)))}.`
+    : "I don't have a turn in that window, but please note it in case the schedule changes.";
+  setRequestLinks(
+    `Hi! I'll be away ${start === end ? "on" : "from"} ${range}. Could you mark me away on the conducting schedule? ${impact}` +
+      `\n\n— ${requester}\n${SITE_URL}`,
+    `Away from conducting: ${requester}`,
+  );
+}
+
 function refreshRequestDates() {
   const requester = elements.reqMe.value;
-  const upcoming = getUpcomingAssignments(todayKey(), overrides, rotations, { limit: 30 });
+  const upcoming = getUpcomingAssignments(todayKey(), overrides, rotations, { away, limit: 30 });
   const mine = upcoming.filter((entry) => entry.person === requester).slice(0, 6);
   const theirs = upcoming.filter((entry) => entry.person !== requester).slice(0, 16);
   fillSelect(elements.reqMyDate, mine.map((e) => ({ value: e.date, label: mediumLabel(e.date) })));
@@ -609,6 +733,8 @@ function refreshRequestDates() {
 }
 
 function updateRequestMessage() {
+  updateRequestMode();
+  if (requestMode() === "away") return updateAwayRequestMessage();
   const requester = elements.reqMe.value;
   const myDate = elements.reqMyDate.value;
   const theirDate = elements.reqTheirDate.value;
@@ -624,11 +750,7 @@ function updateRequestMessage() {
     `Hi! Could you switch my FSG conducting date? I'm scheduled for ${longLabel(myDate)} ` +
     `and would like to trade with ${other} on ${longLabel(theirDate)}.${agreed}` +
     `\n\n— ${requester}\n${SITE_URL}`;
-  elements.reqMessage.value = message;
-  const encoded = encodeURIComponent(message);
-  elements.reqSms.href = `sms:${REQUEST_CONTACT.sms}?&body=${encoded}`;
-  elements.reqEmail.href =
-    `mailto:${REQUEST_CONTACT.email}?subject=${encodeURIComponent(`Conducting switch: ${requester} ↔ ${other}`)}&body=${encoded}`;
+  setRequestLinks(message, `Conducting switch: ${requester} ↔ ${other}`);
 }
 
 async function copyRequest() {
@@ -646,7 +768,7 @@ async function copyRequest() {
 
 function downloadIcs() {
   if (!me) return;
-  const entries = getUpcomingAssignments(todayKey(), overrides, rotations, {
+  const entries = getUpcomingAssignments(todayKey(), overrides, rotations, { away,
     person: me,
     limit: 60,
     maxWeeks: 53,
@@ -703,7 +825,7 @@ function renderRotationDraft() {
       return item;
     }),
   );
-  const preview = getUpcomingAssignments(elements.rotStart.value, overrides, previewRotations(), { limit: 5 });
+  const preview = getUpcomingAssignments(elements.rotStart.value, overrides, previewRotations(), { away, limit: 5 });
   elements.rotPreview.textContent =
     "Preview: " + preview.map((e) => `${mediumLabel(e.date)} ${e.person}`).join(" · ");
 }
@@ -741,6 +863,129 @@ async function saveRotation(event) {
   });
 }
 
+// ---------- Vacation mode (editor) ----------
+
+function openAwayEditor() {
+  elements.awayError.textContent = "";
+  const supported = capabilities.includes("away");
+  elements.awayWarning.hidden = supported;
+  elements.awaySave.disabled = !supported;
+  fillSelect(elements.awayPerson, PARTICIPANTS.map((p) => ({ value: p, label: p })), me || PARTICIPANTS[0]);
+  const today = todayKey();
+  elements.awayStart.min = today;
+  elements.awayEnd.min = today;
+  elements.awayStart.value = today;
+  elements.awayEnd.value = addDays(today, 13);
+  elements.awayNote.value = "";
+  renderAwayPreview();
+  elements.awayDialog.showModal();
+}
+
+function draftAway() {
+  return {
+    id: crypto.randomUUID(),
+    person: elements.awayPerson.value,
+    start: elements.awayStart.value,
+    end: elements.awayEnd.value,
+    note: elements.awayNote.value.trim(),
+  };
+}
+
+function awayImpact(nextAway) {
+  const from = nextSaturdayKey(elements.awayStart.value || todayKey());
+  const changes = [];
+  let dateKey = from;
+  for (let week = 0; week < 40 && changes.length < 8; week += 1) {
+    const before = entryFor(dateKey);
+    const after = entryFor(dateKey, overrides, nextAway);
+    if (before.kind === "assignment" && after.kind === "assignment" && before.person !== after.person) {
+      changes.push({ date: dateKey, from: before.person, to: after.person });
+    }
+    dateKey = addDays(dateKey, 7);
+  }
+  return changes;
+}
+
+function renderAwayPreview() {
+  const draft = draftAway();
+  elements.awayEnd.min = draft.start || todayKey();
+  if (!draft.start || !draft.end || draft.start > draft.end) {
+    elements.awayPreview.textContent = "Pick a first and last day.";
+    return;
+  }
+  const changes = awayImpact(mergeAway(away, [draft]));
+  if (!changes.length) {
+    elements.awayPreview.innerHTML = `<p class="form-hint">${escapeHtml(draft.person)} has no turn in that window, so no dates change.</p>`;
+    return;
+  }
+  elements.awayPreview.innerHTML = `
+    <p class="field-label">These dates will change</p>
+    <p class="form-hint">Everyone after ${escapeHtml(draft.person)} moves up one, so later dates shift too.</p>
+    <ul>${changes
+      .map((c) => `<li><strong>${escapeHtml(mediumLabel(c.date))}</strong> · ${escapeHtml(c.from)} → ${escapeHtml(c.to)}</li>`)
+      .join("")}</ul>`;
+}
+
+function describeAway(item) {
+  const range = item.start === item.end ? logLabel(item.start) : `${logLabel(item.start)} – ${logLabel(item.end)}`;
+  return `${item.person} marked away: ${range}.`;
+}
+
+async function saveAway(event) {
+  event.preventDefault();
+  if (event.submitter?.value === "cancel") return elements.awayDialog.close();
+  elements.awayError.textContent = "";
+  const item = draftAway();
+  if (!item.start || !item.end || item.start > item.end) {
+    elements.awayError.textContent = "The last day must be on or after the first day.";
+    return;
+  }
+  const changeId = crypto.randomUUID();
+  await withBusy(elements.awaySave, async () => {
+    try {
+      await postToBackend({
+        action: "away_add",
+        away: item,
+        changeId,
+        description: describeAway(item),
+        explanation: item.note,
+      });
+      await loadOverrides();
+      if (!away.some((saved) => saved.id === item.id)) {
+        throw new Error("The shared schedule did not confirm the away time.");
+      }
+      renderAll();
+      elements.awayDialog.close();
+    } catch (error) {
+      elements.awayError.textContent = error.message;
+    }
+  });
+}
+
+async function removeAway(item, button) {
+  if (!window.confirm(`Remove ${item.person}'s away time (${awayRangeLabel(item)})? Their turns return to the normal rotation.`)) return;
+  const changeId = crypto.randomUUID();
+  await withBusy(button, async () => {
+    try {
+      await postToBackend({
+        action: "away_delete",
+        id: item.id,
+        date: item.start,
+        changeId,
+        description: `${item.person}'s away time removed: ${item.start === item.end ? logLabel(item.start) : `${logLabel(item.start)} – ${logLabel(item.end)}`}.`,
+        explanation: "",
+      });
+      await loadOverrides();
+      if (away.some((saved) => saved.id === item.id)) {
+        throw new Error("The shared schedule did not confirm the removal.");
+      }
+      renderAll();
+    } catch (error) {
+      setStatus(error.message, true);
+    }
+  });
+}
+
 // ---------- Init ----------
 
 function changeMonth(offset) {
@@ -756,6 +1001,7 @@ async function init() {
   elements.editorBadge.hidden = !isEditor;
   elements.editorHelp.hidden = !isEditor;
   elements.openRotation.hidden = !isEditor;
+  elements.openAwayEditor.hidden = !isEditor;
   document.body.classList.toggle("is-editor", isEditor);
 
   renderHeader();
@@ -782,7 +1028,18 @@ async function init() {
   elements.editForm.addEventListener("change", updateEditorFields);
   elements.editForm.addEventListener("submit", handleSave);
   elements.resetDate.addEventListener("click", handleReset);
-  $("#open-request").addEventListener("click", openRequest);
+  $("#open-request").addEventListener("click", () => openRequest("trade"));
+  $("#open-away-request").addEventListener("click", () => openRequest("away"));
+  for (const input of elements.requestDialog.querySelectorAll('input[name="reqmode"]')) {
+    input.addEventListener("change", refreshRequestDates);
+  }
+  for (const input of [elements.reqAwayStart, elements.reqAwayEnd]) {
+    input.addEventListener("change", updateRequestMessage);
+  }
+  elements.openAwayEditor.addEventListener("click", openAwayEditor);
+  elements.awayForm.addEventListener("input", renderAwayPreview);
+  elements.awayForm.addEventListener("change", renderAwayPreview);
+  elements.awayForm.addEventListener("submit", saveAway);
   elements.reqMe.addEventListener("change", refreshRequestDates);
   for (const input of [elements.reqMyDate, elements.reqTheirDate, elements.reqAgreed]) {
     input.addEventListener("change", updateRequestMessage);

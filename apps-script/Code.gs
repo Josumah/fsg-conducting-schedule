@@ -11,7 +11,9 @@ const CHANGE_LOG_HEADERS = [
 ];
 const ROTATION_SHEET_NAME = "Rotations";
 const ROTATION_HEADERS = ["StartDate", "Order", "UpdatedAt"];
-const CAPABILITIES = ["batch", "rotation"];
+const AWAY_SHEET_NAME = "Away";
+const AWAY_HEADERS = ["Id", "Person", "StartDate", "EndDate", "Note", "UpdatedAt"];
+const CAPABILITIES = ["batch", "rotation", "away"];
 const PARTICIPANTS = new Set(["James", "Les", "Harlan", "JP", "Isaac"]);
 const REASONS = new Set([
   "kingdom_hall",
@@ -28,6 +30,7 @@ function doGet(event) {
       overrides: readOverrides(),
       changes: readChanges(),
       rotations: readRotations(),
+      away: readAway(),
       capabilities: CAPABILITIES,
     };
     return jsonResponse(
@@ -71,6 +74,15 @@ function doPost(event) {
       validateDate(payload.date);
       const order = normalizeRotationOrder(payload.order);
       apply = () => writeRotation(payload.date, order);
+    } else if (payload.action === "away_add") {
+      const values = normalizeAway(payload.away);
+      payload.date = values[2];
+      apply = () => writeAway(values);
+    } else if (payload.action === "away_delete") {
+      const id = String(payload.id || "");
+      if (!/^[0-9a-f-]{36}$/i.test(id)) throw new Error("Away entry ID is invalid");
+      payload.date = String(payload.date || "");
+      apply = () => deleteAway(id);
     } else {
       throw new Error("Unsupported action");
     }
@@ -198,6 +210,68 @@ function writeRotation(start, order) {
   } else {
     sheet.appendRow(values);
   }
+}
+
+function validateDayFormat(date) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date)) || Number.isNaN(new Date(`${date}T12:00:00Z`).getTime())) {
+    throw new Error("Dates must use YYYY-MM-DD format");
+  }
+}
+
+function normalizeAway(away) {
+  if (!away) throw new Error("Away details are missing");
+  const id = String(away.id || "");
+  const person = String(away.person || "");
+  const start = String(away.start || "");
+  const end = String(away.end || "");
+  const note = String(away.note || "").trim();
+  if (!/^[0-9a-f-]{36}$/i.test(id)) throw new Error("Away entry ID is invalid");
+  if (!PARTICIPANTS.has(person)) throw new Error("Select a valid conductor");
+  validateDayFormat(start);
+  validateDayFormat(end);
+  if (start > end) throw new Error("The last day must be on or after the first day");
+  if (note.length > 160) throw new Error("Note must be 160 characters or fewer");
+  return [id, person, start, end, note, new Date().toISOString()];
+}
+
+function readAway() {
+  const sheet = getAwaySheet();
+  const rowCount = sheet.getLastRow();
+  if (rowCount < 2) return [];
+  return sheet
+    .getRange(2, 1, rowCount - 1, AWAY_HEADERS.length)
+    .getDisplayValues()
+    .filter((row) => row[0])
+    .map(([id, person, start, end, note]) => ({ id, person, start, end, note }))
+    .sort((a, b) => a.start.localeCompare(b.start));
+}
+
+function writeAway(values) {
+  const sheet = getAwaySheet();
+  const row = findDateRow(sheet, values[0]);
+  if (row) {
+    sheet.getRange(row, 1, 1, AWAY_HEADERS.length).setValues([values]);
+  } else {
+    sheet.appendRow(values);
+  }
+}
+
+function deleteAway(id) {
+  const sheet = getAwaySheet();
+  const row = findDateRow(sheet, id);
+  if (row) sheet.deleteRow(row);
+}
+
+function getAwaySheet() {
+  const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = spreadsheet.getSheetByName(AWAY_SHEET_NAME);
+  if (!sheet) {
+    sheet = spreadsheet.insertSheet(AWAY_SHEET_NAME);
+    sheet.getRange(1, 1, 1, AWAY_HEADERS.length).setValues([AWAY_HEADERS]);
+    sheet.getRange("A:D").setNumberFormat("@");
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
 }
 
 function deleteOverride(date) {

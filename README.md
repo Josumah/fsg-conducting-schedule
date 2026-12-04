@@ -4,15 +4,14 @@ A responsive shared calendar for the Saturday field service conducting rotation.
 
 ## Schedule rules
 
-- Rotation through December 4, 2026: **James → Les → Harlan → JP → Isaac**
-- Rotation from December 5, 2026: **Harlan → Les → James → JP → Isaac**
-- Anchors: **JP on Saturday, October 3, 2026**; **Harlan on Saturday, December 5, 2026**. Earlier assignments remain unchanged.
+- Rotation: **James → Les → Harlan → JP → Isaac**, anchored with **JP on Saturday, October 3, 2026**.
 - The fourth Saturday of every month is **Kingdom Hall — No conducting**.
 - Editors can override a fourth Saturday with an assignment or another no-conducting reason.
 - A fourth-Saturday assignment consumes a normal turn and advances the rotation; restoring the default returns it to a paused Kingdom Hall date.
 - Convention, assembly, CO-visit, and other special-event Saturdays can be tagged manually.
 - Every no-conducting Saturday pauses the rotation and does not consume a turn.
 - Assignment overrides change only the selected date. The underlying rotation continues unchanged.
+- **Vacation mode:** while someone is away, their turn is skipped and everyone after them moves up one Saturday. Turns outside the away dates aren't affected. Harlan is marked away December 5–31, 2026 (built into `DEFAULT_AWAY` in `src/schedule.js`).
 - Each edit is documented automatically, for example: `Les switched with Harlan on October 31, 2026.`
 
 ## Features
@@ -23,6 +22,7 @@ A responsive shared calendar for the Saturday field service conducting rotation.
 - One-tap switch requests by text or email, with a copyable message
 - Calendar file (.ics) download for one person's upcoming dates
 - Built-in "How switching works" guide
+- Vacation mode: a "Who's away" list, "🏖 away" badges on affected dates, an "I'll be away" request, and an editor form with a preview of the dates that change
 - Editor switch flow that updates both dates at once, plus a dated rotation editor
 - Dark mode, print-friendly layout, and installable home-screen icon
 - Shared schedule exceptions backed by a Google Sheet
@@ -38,12 +38,17 @@ A responsive shared calendar for the Saturday field service conducting rotation.
 2. Select **Request a switch**, pick your date and the date you want, then choose **Text** or **Email**. The message is prefilled; pick the recipient in your phone's Messages or mail app and send it.
 3. Once an editor saves it, both dates show a **⇄ was …** badge and the change appears in **Recent changes**.
 
+**Going to be away?**
+
+Tap **🏖 I'll be away**, pick your first and last day, and send the message by text or email. Once an editor adds it, your turn in that window is skipped and the rotation moves up.
+
 **Editors (private `#edit=` link)**
 
 1. Select one of the two dates on the calendar.
 2. Choose **Switch with another date**, pick the other Saturday, and save. Both dates update together and one log entry is written.
 3. To restore either date, select it and choose **Use default rotation**.
-4. To change the order going forward, use **Change rotation order**, choose the start Saturday and arrange the names. Earlier dates keep the old order.
+4. To mark someone away, select **+ Add away time** in **Who's away**, then pick the person and the first and last day. The preview lists every date that changes. Select **Remove** to undo it.
+5. To change the order going forward, use **Change rotation order**, choose the start Saturday and arrange the names. Earlier dates keep the old order.
 
 ## Run locally
 
@@ -87,11 +92,11 @@ The app removes the editor token from the address bar after loading and keeps it
 
 ### Updating the Apps Script
 
-After changing `apps-script/Code.gs`, paste it into the Apps Script editor, then open **Deploy → Manage deployments → Edit (pencil) → Version: New version → Deploy**. Editing the existing deployment keeps the same `/exec` URL, so `src/config.js` does not need to change. The site detects whether the script supports batched switches and rotation edits; with an older script, switches are saved as two separate edits and the rotation editor is disabled.
+After changing `apps-script/Code.gs`, paste it into the Apps Script editor, then open **Deploy → Manage deployments → Edit (pencil) → Version: New version → Deploy**. Editing the existing deployment keeps the same `/exec` URL, so `src/config.js` does not need to change. The site detects whether the script supports batched switches and rotation edits; with an older script, switches are saved as two separate edits and the rotation and away editors are disabled.
 
 ## Data model and security
 
-The Apps Script web app stores schedule exceptions in a `Schedule Overrides` tab, dated rotation orders in a `Rotations` tab, and an append-only audit trail in a `Change Log` tab. The site shows the 20 most recent log entries. Public visitors read the effective schedule and recent changes through JSONP, avoiding Apps Script's cross-origin redirect limitations. Editor writes use a no-CORS post and are confirmed by re-reading both the override and its change-log entry before the UI reports success. Changes require the private editor token, and Apps Script validates:
+The Apps Script web app stores schedule exceptions in a `Schedule Overrides` tab, dated rotation orders in a `Rotations` tab, away periods in an `Away` tab, and an append-only audit trail in a `Change Log` tab. The site shows the 20 most recent log entries. Public visitors read the effective schedule and recent changes through JSONP, avoiding Apps Script's cross-origin redirect limitations. Editor writes use a no-CORS post and are confirmed by re-reading both the override and its change-log entry before the UI reports success. Changes require the private editor token, and Apps Script validates:
 
 - Saturday-only dates
 - Known participant names

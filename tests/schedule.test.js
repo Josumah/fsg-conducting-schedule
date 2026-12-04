@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  DEFAULT_AWAY,
   DEFAULT_ROTATIONS,
   buildIcs,
   buildSwap,
@@ -9,6 +10,7 @@ import {
   describeScheduleChange,
   getUpcomingAssignments,
   isSwitched,
+  mergeAway,
   mergeRotations,
   getNextAssignment,
   getScheduleEntry,
@@ -33,11 +35,10 @@ test("anchors October 2026 with JP and skips the fourth Saturday", () => {
   assert.equal(getScheduleEntry("2026-11-07").person, "Harlan");
 });
 
-test("starts the updated rotation on December 5 without changing prior assignments", () => {
-  assert.equal(getScheduleEntry("2026-11-07").person, "Harlan");
-  assert.equal(getScheduleEntry("2026-12-05").person, "Harlan");
+test("keeps the original rotation through December", () => {
+  assert.equal(getScheduleEntry("2026-12-05").person, "James");
   assert.equal(getScheduleEntry("2026-12-12").person, "Les");
-  assert.equal(getScheduleEntry("2026-12-19").person, "James");
+  assert.equal(getScheduleEntry("2026-12-19").person, "Harlan");
   assert.equal(getScheduleEntry("2026-12-26").kind, "skip");
   assert.equal(getScheduleEntry("2027-01-02").person, "JP");
   assert.equal(getScheduleEntry("2027-01-09").person, "Isaac");
@@ -64,7 +65,7 @@ test("manual event skips pause the rotation", () => {
   assert.equal(getScheduleEntry("2026-10-31", overrides).person, "James");
 });
 
-test("manual event skips pause the updated rotation", () => {
+test("manual event skips pause the rotation in December", () => {
   const overrides = [
     {
       date: "2026-12-12",
@@ -185,20 +186,20 @@ test("a sheet rotation takes over from its start date only", () => {
     { start: "2027-02-06", order: ["Bob", "JP", "James", "Les", "Harlan"] },
   ]);
 
-  assert.equal(rotations.length, 3);
-  assert.equal(getScheduleEntry("2026-12-19", [], rotations).person, "James");
+  assert.equal(rotations.length, 2);
+  assert.equal(getScheduleEntry("2026-12-19", [], rotations).person, "Harlan");
   assert.equal(getScheduleEntry("2027-01-02", [], rotations).person, "Isaac");
   assert.equal(getScheduleEntry("2027-01-09", [], rotations).person, "JP");
 });
 
 test("a switch exchanges two dates without shifting the rotation", () => {
   const swap = buildSwap("2026-12-05", "2026-12-19");
-  assert.equal(swap.description, "Harlan switched with James: 2026-12-05 ↔ 2026-12-19.");
+  assert.equal(swap.description, "James switched with Harlan: 2026-12-05 ↔ 2026-12-19.");
 
   const switched = getScheduleEntry("2026-12-05", swap.items);
-  assert.equal(switched.person, "James");
+  assert.equal(switched.person, "Harlan");
   assert.equal(isSwitched(switched), true);
-  assert.equal(getScheduleEntry("2026-12-19", swap.items).person, "Harlan");
+  assert.equal(getScheduleEntry("2026-12-19", swap.items).person, "James");
   assert.equal(getScheduleEntry("2027-01-02", swap.items).person, "JP");
   assert.throws(() => buildSwap("2026-12-05", "2026-12-26"), /conducting assignments/);
 });
@@ -208,7 +209,39 @@ test("lists a person's upcoming turns across skipped Saturdays", () => {
     person: "James",
     limit: 2,
   });
-  assert.deepEqual(turns.map((entry) => entry.date), ["2026-12-19", "2027-02-06"]);
+  assert.deepEqual(turns.map((entry) => entry.date), ["2026-12-05", "2027-01-16"]);
+});
+
+test("an away person loses their turn and everyone after moves up", () => {
+  const away = [{ person: "Harlan", start: "2026-12-05", end: "2026-12-31" }];
+  const dec19 = getScheduleEntry("2026-12-19", [], DEFAULT_ROTATIONS, away);
+  assert.equal(dec19.person, "JP");
+  assert.deepEqual(dec19.awaySkipped, ["Harlan"]);
+  assert.equal(getScheduleEntry("2026-12-05", [], DEFAULT_ROTATIONS, away).person, "James");
+  assert.equal(getScheduleEntry("2027-01-02", [], DEFAULT_ROTATIONS, away).person, "Isaac");
+  assert.equal(getScheduleEntry("2027-01-30", [], DEFAULT_ROTATIONS, away).person, "Harlan");
+  assert.equal(getScheduleEntry("2027-01-30", [], DEFAULT_ROTATIONS, away).awaySkipped.length, 0);
+});
+
+test("away periods only affect their own dates and skip consecutive away people", () => {
+  const away = [
+    { person: "Les", start: "2026-12-12", end: "2026-12-12" },
+    { person: "Harlan", start: "2026-12-12", end: "2026-12-12" },
+  ];
+  const dec12 = getScheduleEntry("2026-12-12", [], DEFAULT_ROTATIONS, away);
+  assert.equal(dec12.person, "JP");
+  assert.deepEqual(dec12.awaySkipped, ["Les", "Harlan"]);
+  assert.equal(getScheduleEntry("2026-12-05", [], DEFAULT_ROTATIONS, away).person, "James");
+  assert.equal(getScheduleEntry("2026-12-19", [], DEFAULT_ROTATIONS, away).person, "Isaac");
+});
+
+test("merges valid away periods and keeps the built-in Harlan entry", () => {
+  const merged = mergeAway(DEFAULT_AWAY, [
+    { id: "a1", person: "Les", start: "2027-03-01", end: "2027-03-14" },
+    { id: "bad", person: "Bob", start: "2027-03-01", end: "2027-03-14" },
+    { id: "backwards", person: "JP", start: "2027-03-14", end: "2027-03-01" },
+  ]);
+  assert.deepEqual(merged.map((item) => item.person), ["Harlan", "Les"]);
 });
 
 test("collapses repeated adjacent change-log entries", () => {

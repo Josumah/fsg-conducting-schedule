@@ -3,7 +3,17 @@ export const PARTICIPANTS = ["James", "Les", "Harlan", "JP", "Isaac"];
 // Each rotation starts on its date: order[0] takes the first conducting Saturday on or after it.
 export const DEFAULT_ROTATIONS = [
   { start: "2026-10-03", order: ["JP", "Isaac", "James", "Les", "Harlan"] },
-  { start: "2026-12-05", order: ["Harlan", "Les", "James", "JP", "Isaac"] },
+];
+
+// Away periods built into the site (editors add more through the Away sheet).
+export const DEFAULT_AWAY = [
+  {
+    id: "default-harlan-2026-12",
+    person: "Harlan",
+    start: "2026-12-05",
+    end: "2026-12-31",
+    note: "Away until the new year",
+  },
 ];
 
 export const SKIP_REASONS = {
@@ -74,6 +84,34 @@ export function mergeRotations(base = DEFAULT_ROTATIONS, extra = []) {
   return [...byStart.values()].sort((a, b) => a.start.localeCompare(b.start));
 }
 
+export function isValidAway(item) {
+  return Boolean(
+    item &&
+      PARTICIPANTS.includes(item.person) &&
+      /^\d{4}-\d{2}-\d{2}$/.test(item.start ?? "") &&
+      /^\d{4}-\d{2}-\d{2}$/.test(item.end ?? "") &&
+      item.start <= item.end,
+  );
+}
+
+export function mergeAway(base = DEFAULT_AWAY, extra = []) {
+  const byId = new Map();
+  for (const item of [...base, ...extra]) {
+    if (!isValidAway(item)) continue;
+    const id = item.id || `${item.person}-${item.start}-${item.end}`;
+    byId.set(id, { id, person: item.person, start: item.start, end: item.end, note: item.note ?? "" });
+  }
+  return [...byId.values()].sort((a, b) => a.start.localeCompare(b.start) || a.person.localeCompare(b.person));
+}
+
+export function isAway(person, dateString, away = []) {
+  return away.some((item) => item.person === person && item.start <= dateString && dateString <= item.end);
+}
+
+export function getActiveAway(fromDateString, away = []) {
+  return away.filter((item) => item.end >= fromDateString);
+}
+
 export function getRotationFor(dateString, rotations = DEFAULT_ROTATIONS) {
   let active = rotations[0];
   for (const rotation of rotations) {
@@ -95,6 +133,25 @@ function isConductingSaturday(date, override) {
   return !isFourthSaturday(date) || override?.kind === "assignment";
 }
 
+// An away person loses their turn: the pointer moves on to the next available person.
+function pickAvailable(pointer, order, dateKey, away) {
+  for (let step = 0; step < order.length; step += 1) {
+    if (!isAway(order[(pointer + step) % order.length], dateKey, away)) return pointer + step;
+  }
+  return pointer;
+}
+
+function rotationPointer(anchor, date, overrideMap, order, away) {
+  let pointer = 0;
+  for (let cursor = new Date(anchor); cursor < date; cursor = new Date(cursor.getTime() + 7 * DAY_MS)) {
+    const key = formatDateKey(cursor);
+    if (isConductingSaturday(cursor, overrideMap.get(key))) {
+      pointer = pickAvailable(pointer, order, key, away) + 1;
+    }
+  }
+  return pointer;
+}
+
 function countConductingSaturdays(startDate, endDate, overrideMap) {
   let count = 0;
   for (
@@ -109,7 +166,7 @@ function countConductingSaturdays(startDate, endDate, overrideMap) {
   return count;
 }
 
-export function getScheduleEntry(dateString, overrides = [], rotations = DEFAULT_ROTATIONS) {
+export function getScheduleEntry(dateString, overrides = [], rotations = DEFAULT_ROTATIONS, away = []) {
   const date = assertSaturday(dateString);
   const overrideMap = normalizeOverrides(overrides);
   const override = overrideMap.get(dateString);
@@ -129,12 +186,18 @@ export function getScheduleEntry(dateString, overrides = [], rotations = DEFAULT
 
   const rotation = getRotationFor(dateString, rotations);
   const anchor = parseDate(nextSaturdayKey(rotation.start));
-  const conductingOffset =
-    date >= anchor
-      ? countConductingSaturdays(anchor, date, overrideMap)
-      : -countConductingSaturdays(date, anchor, overrideMap);
   const size = rotation.order.length;
-  const calculatedPerson = rotation.order[((conductingOffset % size) + size) % size];
+  const at = (index) => rotation.order[((index % size) + size) % size];
+  let calculatedPerson;
+  let awaySkipped = [];
+  if (date >= anchor) {
+    const pointer = rotationPointer(anchor, date, overrideMap, rotation.order, away);
+    const chosen = pickAvailable(pointer, rotation.order, dateString, away);
+    calculatedPerson = at(chosen);
+    for (let index = pointer; index < chosen; index += 1) awaySkipped.push(at(index));
+  } else {
+    calculatedPerson = at(-countConductingSaturdays(date, anchor, overrideMap));
+  }
 
   if (override?.kind !== "assignment" && isFourthSaturday(date)) {
     return {
@@ -152,6 +215,7 @@ export function getScheduleEntry(dateString, overrides = [], rotations = DEFAULT
     kind: "assignment",
     person: override?.kind === "assignment" ? override.person : calculatedPerson,
     calculatedPerson,
+    awaySkipped,
     note: override?.note ?? "",
     source: override?.kind === "assignment" ? "override" : "rule",
     updatedAt: override?.updatedAt,
@@ -176,12 +240,12 @@ export function getUpcomingAssignments(
   fromDateString,
   overrides = [],
   rotations = DEFAULT_ROTATIONS,
-  { person = null, limit = 6, maxWeeks = 104 } = {},
+  { person = null, limit = 6, maxWeeks = 104, away = [] } = {},
 ) {
   const results = [];
   let dateKey = nextSaturdayKey(fromDateString);
   for (let week = 0; week < maxWeeks && results.length < limit; week += 1) {
-    const entry = getScheduleEntry(dateKey, overrides, rotations);
+    const entry = getScheduleEntry(dateKey, overrides, rotations, away);
     if (entry.kind === "assignment" && (!person || entry.person === person)) {
       results.push(entry);
     }
@@ -190,8 +254,9 @@ export function getUpcomingAssignments(
   return results;
 }
 
-export function getNextAssignment(fromDateString, overrides = [], rotations = DEFAULT_ROTATIONS) {
+export function getNextAssignment(fromDateString, overrides = [], rotations = DEFAULT_ROTATIONS, away = []) {
   const [next] = getUpcomingAssignments(fromDateString, overrides, rotations, {
+    away,
     limit: 1,
     maxWeeks: 60,
   });
@@ -199,21 +264,21 @@ export function getNextAssignment(fromDateString, overrides = [], rotations = DE
   return next;
 }
 
-export function buildSchedule(startDateString, endDateString, overrides = [], rotations = DEFAULT_ROTATIONS) {
+export function buildSchedule(startDateString, endDateString, overrides = [], rotations = DEFAULT_ROTATIONS, away = []) {
   const entries = [];
   for (
     let dateKey = nextSaturdayKey(startDateString);
     dateKey <= endDateString;
     dateKey = addDays(dateKey, 7)
   ) {
-    entries.push(getScheduleEntry(dateKey, overrides, rotations));
+    entries.push(getScheduleEntry(dateKey, overrides, rotations, away));
   }
   return entries;
 }
 
-export function buildSwap(dateA, dateB, overrides = [], rotations = DEFAULT_ROTATIONS, formatLabel = (d) => d) {
-  const a = getScheduleEntry(dateA, overrides, rotations);
-  const b = getScheduleEntry(dateB, overrides, rotations);
+export function buildSwap(dateA, dateB, overrides = [], rotations = DEFAULT_ROTATIONS, formatLabel = (d) => d, away = []) {
+  const a = getScheduleEntry(dateA, overrides, rotations, away);
+  const b = getScheduleEntry(dateB, overrides, rotations, away);
   if (a.kind !== "assignment" || b.kind !== "assignment") {
     throw new Error("Both dates must be conducting assignments");
   }
